@@ -197,10 +197,8 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
   const grid = settings.mountHoles ? laser.mountGrid : undefined;
   if (settings.mountHoles && !grid) warnings.push(`${laser.name} has no screw hole grid set, so no mounting holes were added.`);
   const headR = settings.screwHeadDiameter / 2;
-  // With screws, the outer wall must be wide enough for a counterbore with material either side.
-  const edge = grid ? Math.max(gap, settings.screwHeadDiameter + 2.5) : gap;
-  const regionW = maxWidth - 2 * edge;
-  const regionH = maxDepth - 2 * edge;
+  const regionW = maxWidth - 2 * gap;
+  const regionH = maxDepth - 2 * gap;
 
   const pockets: Pocket[] = [];
   for (const item of project.items) {
@@ -248,52 +246,46 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
   const boundsW = hasSpots ? maxX - minX : 0;
   const boundsH = hasSpots ? maxY - minY : 0;
 
-  let plateWidth: number, plateDepth: number;
+  // Pockets relative to the top-left of the pocket group.
+  const rel: Placement[] = result.spots.map((s) => toPlacement(s, -(hasSpots ? minX : 0), -(hasSpots ? minY : 0)));
+
+  let plateWidth: number, plateDepth: number, groupX: number, groupY: number;
   let offsetX = laser.margin;
   let offsetY = laser.margin;
+  let mountHoles: MountHole[] = [];
   if (settings.plateMode === 'max' || !hasSpots) {
     plateWidth = maxWidth;
     plateDepth = maxDepth;
+    groupX = (maxWidth - boundsW) / 2;
+    groupY = (maxDepth - boundsH) / 2;
   } else {
-    plateWidth = boundsW + 2 * edge;
-    plateDepth = boundsH + 2 * edge;
-    if (grid) {
-      // Move and grow the jig so a row of bed holes runs down the middle of each outer wall.
-      const gx = grid.originX + settings.gridShiftX;
-      const gy = grid.originY + settings.gridShiftY;
-      const ax = snapAxis(plateWidth, edge, laser.margin, laser.bedWidth - laser.margin, printer.plateWidth - 2 * printer.margin, gx, grid.pitch);
-      const ay = snapAxis(plateDepth, edge, laser.margin, laser.bedDepth - laser.margin, printer.plateDepth - 2 * printer.margin, gy, grid.pitch);
-      offsetX = ax.start;
-      plateWidth = ax.size;
-      offsetY = ay.start;
-      plateDepth = ay.size;
-    }
+    plateWidth = boundsW + 2 * gap;
+    plateDepth = boundsH + 2 * gap;
+    groupX = gap;
+    groupY = gap;
   }
-  const offX = (plateWidth - boundsW) / 2 - (hasSpots ? minX : 0);
-  const offY = (plateDepth - boundsH) / 2 - (hasSpots ? minY : 0);
+  if (grid && hasSpots) {
+    const fit = fitToGrid({
+      rel,
+      boundsW,
+      boundsH,
+      gap,
+      headR,
+      grid,
+      originX: grid.originX + settings.gridShiftX,
+      originY: grid.originY + settings.gridShiftY,
+      full: settings.plateMode === 'max',
+      bedLeft: laser.margin,
+      bedTop: laser.margin,
+      bedRight: laser.bedWidth - laser.margin,
+      bedBottom: laser.bedDepth - laser.margin,
+      maxWidth,
+      maxDepth,
+    });
+    if (fit) ({ offsetX, offsetY, plateWidth, plateDepth, groupX, groupY, holes: mountHoles } = fit);
+  }
 
-  const placements: Placement[] = result.spots.map((s) => {
-    const { item, clearance } = s.pocket;
-    const rot = s.rotated;
-    const baseItemW = item.shape === 'circle' ? item.diameter : item.width;
-    const baseItemD = item.shape === 'circle' ? item.diameter : item.depth;
-    const itemRadius = item.shape === 'rounded' ? Math.min(item.cornerRadius, baseItemW / 2, baseItemD / 2) : 0;
-    return {
-      itemId: item.id,
-      copy: s.pocket.copy,
-      shape: item.shape,
-      cx: round(s.cx + offX),
-      cy: round(s.cy + offY),
-      pocketW: rot ? s.pocket.d : s.pocket.w,
-      pocketD: rot ? s.pocket.w : s.pocket.d,
-      itemW: rot ? baseItemD : baseItemW,
-      itemD: rot ? baseItemW : baseItemD,
-      itemCornerRadius: itemRadius,
-      pocketCornerRadius: item.shape === 'rounded' ? itemRadius + clearance : 0,
-      rotated: rot,
-      height: item.height,
-    };
-  });
+  const placements: Placement[] = rel.map((p) => ({ ...p, cx: round(p.cx + groupX), cy: round(p.cy + groupY) }));
 
   const overflow: Record<string, number> = {};
   for (const pk of result.unplaced) overflow[pk.item.id] = (overflow[pk.item.id] ?? 0) + 1;
@@ -313,11 +305,9 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
   }
   if (regionW <= 0 || regionH <= 0) warnings.push('Walls are too thick for this bed.');
 
-  let mountHoles: MountHole[] = [];
   let screwLength: number | null = null;
   if (grid) {
-    mountHoles = chooseMountHoles(grid, settings.gridShiftX, settings.gridShiftY, offsetX, offsetY, plateWidth, plateDepth, headR, placements);
-    if (mountHoles.length < 2) warnings.push(`Only ${mountHoles.length} screw hole${mountHoles.length === 1 ? '' : 's'} fit clear of the pockets. Try "Fit to items" or a wider wall.`);
+    if (mountHoles.length < 2) warnings.push(`Only ${mountHoles.length} screw hole${mountHoles.length === 1 ? '' : 's'} fit clear of the pockets. Try a wider wall or fewer items.`);
     const seat = Math.min(settings.seatThickness, settings.floorThickness + settings.pocketDepth);
     screwLength = [6, 8, 10, 12, 16, 20, 25, 30].find((l) => l >= seat + 5) ?? 30;
   }
@@ -338,22 +328,32 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
   };
 }
 
+function toPlacement(s: Spot, dx: number, dy: number): Placement {
+  const { item, clearance } = s.pocket;
+  const rot = s.rotated;
+  const baseItemW = item.shape === 'circle' ? item.diameter : item.width;
+  const baseItemD = item.shape === 'circle' ? item.diameter : item.depth;
+  const itemRadius = item.shape === 'rounded' ? Math.min(item.cornerRadius, baseItemW / 2, baseItemD / 2) : 0;
+  return {
+    itemId: item.id,
+    copy: s.pocket.copy,
+    shape: item.shape,
+    cx: s.cx + dx,
+    cy: s.cy + dy,
+    pocketW: rot ? s.pocket.d : s.pocket.w,
+    pocketD: rot ? s.pocket.w : s.pocket.d,
+    itemW: rot ? baseItemD : baseItemW,
+    itemD: rot ? baseItemW : baseItemD,
+    itemCornerRadius: itemRadius,
+    pocketCornerRadius: item.shape === 'rounded' ? itemRadius + clearance : 0,
+    rotated: rot,
+    height: item.height,
+  };
+}
+
 /** Smallest grid line at or after x. */
 function nextLine(x: number, origin: number, pitch: number): number {
   return origin + Math.ceil((x - origin) / pitch - 1e-9) * pitch;
-}
-
-/**
- * Places one axis of the jig so that grid lines fall in the middle of both
- * outer walls, growing the jig by up to one pitch. Falls back to the plain
- * position when that would not fit on the bed or the print plate.
- */
-export function snapAxis(size: number, edge: number, lo: number, hi: number, printMax: number, origin: number, pitch: number): { start: number; size: number } {
-  const start = nextLine(lo + edge / 2, origin, pitch) - edge / 2;
-  const far = nextLine(start + size - edge / 2, origin, pitch);
-  const snapped = far + edge / 2 - start;
-  if (start + snapped <= hi + EPS && snapped <= printMax + EPS) return { start, size: snapped };
-  return { start: lo, size };
 }
 
 function distanceToPocket(x: number, y: number, p: Placement): number {
@@ -364,38 +364,143 @@ function distanceToPocket(x: number, y: number, p: Placement): number {
   return Math.hypot(dx, dy);
 }
 
-/** Bed holes under solid parts of the jig, picking the one nearest each corner. */
-export function chooseMountHoles(
-  grid: MountGrid,
-  shiftX: number,
-  shiftY: number,
-  offsetX: number,
-  offsetY: number,
-  width: number,
-  depth: number,
-  headR: number,
-  placements: Placement[],
-): MountHole[] {
-  const ox = grid.originX + shiftX;
-  const oy = grid.originY + shiftY;
-  const usable: MountHole[] = [];
-  for (let gx = nextLine(offsetX, ox, grid.pitch); gx <= offsetX + width + EPS; gx += grid.pitch) {
-    for (let gy = nextLine(offsetY, oy, grid.pitch); gy <= offsetY + depth + EPS; gy += grid.pitch) {
-      const x = gx - offsetX;
-      const y = gy - offsetY;
-      const edgeGap = headR + 1;
-      if (x < edgeGap - EPS || y < edgeGap - EPS || x > width - edgeGap + EPS || y > depth - edgeGap + EPS) continue;
-      if (placements.some((p) => distanceToPocket(x, y, p) < headR + 0.8)) continue;
-      usable.push({ x: round(x), y: round(y) });
+/** Material kept between a counterbore and a pocket, and between a counterbore and the jig edge. */
+const HOLE_WALL = 1.2;
+const HOLE_EDGE = 1.5;
+
+export interface GridFitInput {
+  /** Pockets relative to the pocket group's top-left corner. */
+  rel: Placement[];
+  boundsW: number;
+  boundsH: number;
+  gap: number;
+  headR: number;
+  grid: MountGrid;
+  originX: number;
+  originY: number;
+  /** Full-size plate instead of fit to items. */
+  full: boolean;
+  bedLeft: number;
+  bedTop: number;
+  bedRight: number;
+  bedBottom: number;
+  maxWidth: number;
+  maxDepth: number;
+}
+
+export interface GridFit {
+  offsetX: number;
+  offsetY: number;
+  plateWidth: number;
+  plateDepth: number;
+  groupX: number;
+  groupY: number;
+  holes: MountHole[];
+}
+
+/**
+ * Slides the pocket group over the bed's hole grid to find the spot where the
+ * most screw holes (up to one per corner, spread as wide as possible) land in
+ * solid material. The pockets keep their packing; only their position on the
+ * bed changes, and in "fit" mode the jig may grow a little to take a hole.
+ */
+export function fitToGrid(o: GridFitInput): GridFit | null {
+  const { pitch } = o.grid;
+  const keep = o.headR + HOLE_EDGE;
+  const step = 1;
+
+  // Range of positions for the pocket group's top-left corner on the bed.
+  const plateLeftMin = o.bedLeft;
+  const plateRightMax = Math.min(o.bedRight, o.bedLeft + o.maxWidth);
+  const plateTopMin = o.bedTop;
+  const plateBottomMax = Math.min(o.bedBottom, o.bedTop + o.maxDepth);
+  const xLo = plateLeftMin + o.gap;
+  const xHi = plateRightMax - o.gap - o.boundsW;
+  const yLo = plateTopMin + o.gap;
+  const yHi = plateBottomMax - o.gap - o.boundsH;
+  if (xHi < xLo - EPS || yHi < yLo - EPS) return null;
+
+  // The grid repeats every pitch, so one pitch of travel covers every case away from the bed edges.
+  const xs: number[] = [];
+  for (let x = xLo; x <= Math.min(xHi, xLo + pitch) + EPS; x += step) xs.push(x);
+  if (xHi - xLo > EPS && xs[xs.length - 1] < xHi - EPS && xHi - xLo < pitch) xs.push(xHi);
+  const ys: number[] = [];
+  for (let y = yLo; y <= Math.min(yHi, yLo + pitch) + EPS; y += step) ys.push(y);
+  if (yHi - yLo > EPS && ys[ys.length - 1] < yHi - EPS && yHi - yLo < pitch) ys.push(yHi);
+
+  let best: (GridFit & { score: number }) | null = null;
+
+  for (const bx of xs) {
+    for (const by of ys) {
+      // Plate before any growth for holes.
+      let L: number, T: number, R: number, B: number;
+      if (o.full) {
+        L = plateLeftMin;
+        T = plateTopMin;
+        R = plateRightMax;
+        B = plateBottomMax;
+      } else {
+        L = bx - o.gap;
+        T = by - o.gap;
+        R = bx + o.boundsW + o.gap;
+        B = by + o.boundsH + o.gap;
+      }
+      const reach = o.full ? 0 : keep + 2;
+
+      // Bed holes that sit in solid material (or just outside the plate, which can grow to take them).
+      const valid: Array<{ x: number; y: number }> = [];
+      for (let hx = nextLine(L - reach + keep, o.originX, pitch); hx <= R + reach - keep + EPS; hx += pitch) {
+        for (let hy = nextLine(T - reach + keep, o.originY, pitch); hy <= B + reach - keep + EPS; hy += pitch) {
+          if (o.full && (hx < L + keep - EPS || hx > R - keep + EPS || hy < T + keep - EPS || hy > B - keep + EPS)) continue;
+          let clear = true;
+          for (const p of o.rel) {
+            if (distanceToPocket(hx - bx, hy - by, p) < o.headR + HOLE_WALL) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) valid.push({ x: hx, y: hy });
+        }
+      }
+
+      // One hole per corner, nearest first, as long as the grown plate still fits.
+      const chosen: Array<{ x: number; y: number }> = [];
+      let gL = L, gT = T, gR = R, gB = B;
+      for (const [cx, cy] of [[L, T], [R, T], [R, B], [L, B]]) {
+        const sorted = valid.filter((h) => !chosen.includes(h)).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+        for (const h of sorted) {
+          const nL = Math.min(gL, h.x - keep), nR = Math.max(gR, h.x + keep);
+          const nT = Math.min(gT, h.y - keep), nB = Math.max(gB, h.y + keep);
+          if (nL < plateLeftMin - EPS || nT < plateTopMin - EPS || nR > plateRightMax + EPS || nB > plateBottomMax + EPS) continue;
+          if (nR - nL > o.maxWidth + EPS || nB - nT > o.maxDepth + EPS) continue;
+          chosen.push(h);
+          gL = nL; gR = nR; gT = nT; gB = nB;
+          break;
+        }
+      }
+
+      const spreadX = chosen.length ? Math.max(...chosen.map((h) => h.x)) - Math.min(...chosen.map((h) => h.x)) : 0;
+      const spreadY = chosen.length ? Math.max(...chosen.map((h) => h.y)) - Math.min(...chosen.map((h) => h.y)) : 0;
+      const growth = (gR - gL) * (gB - gT) - (R - L) * (B - T);
+      const score = chosen.length * 1000 + Math.min(spreadX, spreadY) - growth / 200;
+      if (!best || score > best.score + EPS) {
+        best = {
+          score,
+          offsetX: gL,
+          offsetY: gT,
+          plateWidth: gR - gL,
+          plateDepth: gB - gT,
+          groupX: bx - gL,
+          groupY: by - gT,
+          holes: chosen.map((h) => ({ x: round(h.x - gL), y: round(h.y - gT) })),
+        };
+      }
     }
   }
-  const chosen: MountHole[] = [];
-  for (const [cx, cy] of [[0, 0], [width, 0], [width, depth], [0, depth]]) {
-    let best: MountHole | null = null;
-    for (const h of usable) if (!best || Math.hypot(h.x - cx, h.y - cy) < Math.hypot(best.x - cx, best.y - cy)) best = h;
-    if (best && !chosen.includes(best)) chosen.push(best);
-  }
-  return chosen;
+  if (!best) return null;
+  const { score: _score, ...fit } = best;
+  void _score;
+  return { ...fit, offsetX: round(fit.offsetX), offsetY: round(fit.offsetY), plateWidth: round(fit.plateWidth), plateDepth: round(fit.plateDepth) };
 }
 
 /** Most copies of one item that fit alongside the other items. */

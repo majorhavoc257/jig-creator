@@ -11,7 +11,7 @@ A self-hosted web app for designing 3D-printed holding jigs for laser engravers.
 - Auto-layout: compact grid for identical items, hex packing for circles when it fits more, MaxRects packing for mixed items with rotation. "Fill the jig" works out the most copies that fit.
 - Live 3D view with the laser work area, its margin, and the printer limit. 3D and top views.
 - Exports: STL of the jig (floor plus pocketed walls, Z up), a test-fit ring for one pocket, a placement SVG in millimetres sized to the laser work area, and the project as JSON.
-- Screw-down mounting: for lasers with a tapped bed (the F1 Ultra has M4 holes on 35 mm centres), the jig moves and grows so a row of bed holes runs through its outer walls, and gets counterbored M4 holes clear of the pockets. A suggested screw length is shown. "Hole grid SVG" exports the bed's hole pattern so you can frame or engrave it on paper and check it lines up; use Grid shift X/Y to correct it.
+- Screw-down mounting: for lasers with a tapped bed (the F1 Ultra has M4 holes on 35 mm centres), the app slides the packed items over the bed hole grid to find where up to four screw holes land in solid material, often in the gaps between round items, and cuts counterbored M4 holes there. Packing density is unchanged; in "Fit to items" mode the jig may grow a few millimetres to take a corner hole. A suggested screw length is shown. "Hole grid SVG" exports the bed's hole pattern so you can frame or engrave it on paper and check it lines up; use Grid shift X/Y to correct it.
 - Saved jigs on the server, under `/data`.
 
 ## Run on Unraid

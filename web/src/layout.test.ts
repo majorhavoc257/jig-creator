@@ -131,12 +131,26 @@ describe('screw mounting', () => {
     expect(layout.warnings).toHaveLength(0);
   });
 
-  it('follows the grid shift', () => {
-    const a = mounted(4).layout;
+  it('keeps holes on the shifted grid', () => {
     const { p } = mounted(4);
     p.settings.gridShiftX = 3;
-    const b = computeLayout(p, profiles);
-    expect(b.offsetX - a.offsetX).toBeCloseTo(3);
+    p.settings.gridShiftY = -7;
+    const layout = computeLayout(p, profiles);
+    const grid = profiles.lasers[0].mountGrid!;
+    expect(layout.mountHoles.length).toBeGreaterThanOrEqual(2);
+    for (const h of layout.mountHoles) {
+      expect(Math.abs((((layout.offsetX + h.x - grid.originX - 3) / grid.pitch) % 1 + 1) % 1)).toBeLessThan(1e-3);
+      expect(Math.abs((((layout.offsetY + h.y - grid.originY + 7) / grid.pitch) % 1 + 1) % 1)).toBeLessThan(1e-3);
+    }
+  });
+
+  it('still fits nine tins and finds holes between them', () => {
+    const { p, layout } = mounted(9);
+    expect(layout.placements).toHaveLength(9);
+    expect(layout.mountHoles.length).toBeGreaterThanOrEqual(2);
+    for (const h of layout.mountHoles)
+      for (const pl of layout.placements)
+        expect(Math.hypot(h.x - pl.cx, h.y - pl.cy) - pl.pocketW / 2).toBeGreaterThanOrEqual(p.settings.screwHeadDiameter / 2 + 1.2 - 1e-6);
   });
 
   it('adds no holes when the laser has no grid', () => {

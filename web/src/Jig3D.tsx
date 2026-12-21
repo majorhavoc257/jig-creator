@@ -26,11 +26,16 @@ function CameraRig({ view, size }: { view: ViewMode; size: number }) {
   const { camera } = useThree();
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
     if (view === 'top') {
-      camera.position.set(0, size * 1.6, 0.001);
+      // A narrow field of view from far away looks almost flat, so holes line up straight down.
+      cam.fov = 6;
+      camera.position.set(0, (size * 0.62) / Math.tan(THREE.MathUtils.degToRad(3)), 0.001);
     } else {
+      cam.fov = 40;
       camera.position.set(size * 0.55, size * 0.9, size * 1.05);
     }
+    cam.updateProjectionMatrix();
     camera.up.set(0, 1, 0);
     camera.lookAt(0, 0, 0);
     if (controls) {
@@ -120,7 +125,7 @@ export function Jig3D({ layout, laser, printer, items, build, gridShift, showIte
   const ox = layout.offsetX, oy = layout.offsetY;
   const printable = { w: printer.plateWidth - 2 * printer.margin, d: printer.plateDepth - 2 * printer.margin };
   return (
-    <Canvas shadows camera={{ fov: 40, near: 1, far: 5000, position: [size * 0.55, size * 0.9, size * 1.05] }}>
+    <Canvas shadows camera={{ fov: 40, near: 1, far: 20000, position: [size * 0.55, size * 0.9, size * 1.05] }}>
       <color attach="background" args={['#14181f']} />
       <ambientLight intensity={0.55} />
       <directionalLight position={[size * 0.6, size * 1.4, size * 0.8]} intensity={1.3} castShadow shadow-mapSize={[2048, 2048]}>
