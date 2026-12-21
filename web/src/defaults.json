@@ -1,0 +1,24 @@
+{
+  "profiles": {
+    "lasers": [
+      { "id": "xtool-f1-ultra", "name": "xTool F1 Ultra", "bedWidth": 220, "bedDepth": 220, "maxHeight": 145, "margin": 5, "notes": "220 x 550 mm with the conveyor" },
+      { "id": "xtool-f1", "name": "xTool F1", "bedWidth": 115, "bedDepth": 115, "maxHeight": 100, "margin": 3, "notes": "115 x 400 mm with the slide extension" }
+    ],
+    "printers": [
+      { "id": "bambu-p2s", "name": "Bambu Lab P2S", "plateWidth": 256, "plateDepth": 256, "maxHeight": 256, "margin": 5 },
+      { "id": "generic-220", "name": "Generic 220 mm printer", "plateWidth": 220, "plateDepth": 220, "maxHeight": 250, "margin": 5 }
+    ],
+    "filaments": [
+      { "id": "pla", "name": "PLA", "clearance": 0.3 },
+      { "id": "petg", "name": "PETG", "clearance": 0.4 }
+    ]
+  },
+  "presets": [
+    { "name": "60 mm round tin", "shape": "circle", "diameter": 60, "width": 60, "depth": 60, "cornerRadius": 0, "height": 25 },
+    { "name": "Tumbler lid 90 mm", "shape": "circle", "diameter": 90, "width": 90, "depth": 90, "cornerRadius": 0, "height": 15 },
+    { "name": "Round slate coaster 100 mm", "shape": "circle", "diameter": 100, "width": 100, "depth": 100, "cornerRadius": 0, "height": 7 },
+    { "name": "Square slate coaster 100 mm", "shape": "rect", "diameter": 100, "width": 100, "depth": 100, "cornerRadius": 0, "height": 7 },
+    { "name": "Business card (metal) 89 x 51", "shape": "rounded", "diameter": 51, "width": 88.9, "depth": 50.8, "cornerRadius": 3, "height": 0.8 },
+    { "name": "Phone case 78 x 160", "shape": "rounded", "diameter": 78, "width": 78, "depth": 160, "cornerRadius": 10, "height": 12 }
+  ]
+}

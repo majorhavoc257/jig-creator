@@ -1,0 +1,12 @@
+services:
+  jig-creator:
+    image: ghcr.io/majorhavoc257/jig-creator:latest
+    container_name: jig-creator
+    ports:
+      - "8085:8080"
+    volumes:
+      - /mnt/user/appdata/jig-creator:/data
+    environment:
+      - TZ=America/Los_Angeles
+      # - APP_PASSWORD=change-me
+    restart: unless-stopped

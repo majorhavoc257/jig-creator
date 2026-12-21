@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>jig-creator</Name>
+  <Repository>ghcr.io/majorhavoc257/jig-creator:latest</Repository>
+  <Registry>https://github.com/majorhavoc257/jig-creator/pkgs/container/jig-creator</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/majorhavoc257/jig-creator</Support>
+  <Project>https://github.com/majorhavoc257/jig-creator</Project>
+  <Overview>Design 3D-printed holding jigs for laser engravers such as the xTool F1 Ultra, with a live 3D preview and STL export.</Overview>
+  <Category>Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/majorhavoc257/jig-creator/main/web/public/icon.png</Icon>
+  <Config Name="Web UI port" Target="8080" Default="8085" Mode="tcp" Description="Port for the web interface" Type="Port" Display="always" Required="true" Mask="false">8085</Config>
+  <Config Name="App data" Target="/data" Default="/mnt/user/appdata/jig-creator" Mode="rw" Description="Saved jigs and machine profiles" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/jig-creator</Config>
+  <Config Name="Time zone" Target="TZ" Default="America/Los_Angeles" Mode="" Description="Time zone" Type="Variable" Display="advanced" Required="false" Mask="false">America/Los_Angeles</Config>
+  <Config Name="Password" Target="APP_PASSWORD" Default="" Mode="" Description="Optional. Set to require a password (any user name) in the browser." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+</Container>
