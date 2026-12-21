@@ -405,6 +405,27 @@ export function FinishTab({ settings, onChange }: { settings: JigSettings; onCha
   );
 }
 
+function BrandOptions({ list }: { list: Array<{ id: string; name: string; brand?: string }> }) {
+  const groups = new Map<string, typeof list>();
+  for (const p of list) {
+    const b = p.brand ?? 'Your own';
+    groups.set(b, [...(groups.get(b) ?? []), p]);
+  }
+  return (
+    <>
+      {[...groups].map(([brand, ps]) => (
+        <optgroup key={brand} label={brand}>
+          {ps.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.brand && p.name.startsWith(p.brand + ' ') ? p.name.slice(p.brand.length + 1) : p.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
 export function MachineTab({ settings, profiles, onChange, onEdit }: { settings: JigSettings; profiles: Profiles; onChange: SettingsChange; onEdit: () => void }) {
   const laser = profiles.lasers.find((l) => l.id === settings.laserId) ?? profiles.lasers[0];
   const printer = profiles.printers.find((p) => p.id === settings.printerId) ?? profiles.printers[0];
@@ -420,11 +441,7 @@ export function MachineTab({ settings, profiles, onChange, onEdit }: { settings:
       <div className="machine-card">
         <Field label="Laser">
           <select value={settings.laserId} onChange={(e) => onChange({ laserId: e.target.value })}>
-            {profiles.lasers.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
+            <BrandOptions list={profiles.lasers} />
           </select>
         </Field>
         <p className="spec">
@@ -435,11 +452,7 @@ export function MachineTab({ settings, profiles, onChange, onEdit }: { settings:
       <div className="machine-card">
         <Field label="3D printer">
           <select value={settings.printerId} onChange={(e) => onChange({ printerId: e.target.value })}>
-            {profiles.printers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            <BrandOptions list={profiles.printers} />
           </select>
         </Field>
         <p className="spec">

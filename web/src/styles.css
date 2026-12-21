@@ -1422,7 +1422,23 @@ input[type='range']:active::-webkit-slider-thumb {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   color: var(--accent);
 }
+.editor-list {
+  max-height: 440px;
+  overflow-y: auto;
+}
+.list-brand {
+  margin: 8px 4px 2px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--faint);
+}
 .editor-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 6px 0 2px;
+  background: var(--panel);
   display: flex;
   gap: 6px;
   margin-top: 6px;

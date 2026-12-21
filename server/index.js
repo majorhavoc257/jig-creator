@@ -58,7 +58,14 @@ app.get('/api/health', async () => ({ ok: true }));
 
 app.get('/api/profiles', async () => {
   try {
-    return JSON.parse(await readFile(PROFILES_FILE, 'utf8'));
+    const saved = JSON.parse(await readFile(PROFILES_FILE, 'utf8'));
+    // Add built-in profiles from newer versions, unless the user deleted them.
+    const hidden = new Set(saved.hidden ?? []);
+    for (const kind of ['lasers', 'printers', 'filaments']) {
+      const have = new Set((saved[kind] ?? []).map((p) => p.id));
+      for (const p of defaults.profiles[kind]) if (!have.has(p.id) && !hidden.has(p.id)) (saved[kind] ??= []).push(p);
+    }
+    return saved;
   } catch {
     return defaults.profiles;
   }

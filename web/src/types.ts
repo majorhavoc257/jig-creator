@@ -16,6 +16,7 @@ export interface MountGrid {
 export interface LaserProfile {
   id: string;
   name: string;
+  brand?: string;
   /** Usable work area width (X) and depth (Y). */
   bedWidth: number;
   bedDepth: number;
@@ -31,6 +32,7 @@ export interface LaserProfile {
 export interface PrinterProfile {
   id: string;
   name: string;
+  brand?: string;
   plateWidth: number;
   plateDepth: number;
   maxHeight: number;
@@ -52,6 +54,8 @@ export interface Profiles {
   lasers: LaserProfile[];
   printers: PrinterProfile[];
   filaments: FilamentProfile[];
+  /** Built-in profiles the user deleted, so updates don't bring them back. */
+  hidden?: string[];
 }
 
 export type ItemShape = 'circle' | 'rect' | 'rounded' | 'custom';

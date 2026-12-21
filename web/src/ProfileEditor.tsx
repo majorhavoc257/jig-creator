@@ -108,7 +108,8 @@ export function ProfileEditor({ profiles, onClose, onSave }: { profiles: Profile
   const remove = () => {
     if (list.length <= 1) return;
     const rest = list.filter((x) => x.id !== current.id);
-    setDraft((d) => ({ ...d, [kind]: rest }));
+    const builtIn = (DEFAULT_PROFILES[kind] as Array<{ id: string }>).some((x) => x.id === current.id);
+    setDraft((d) => ({ ...d, [kind]: rest, hidden: builtIn ? [...new Set([...(d.hidden ?? []), current.id])] : d.hidden }));
     setSelected(rest[0].id);
   };
 
@@ -119,7 +120,7 @@ export function ProfileEditor({ profiles, onClose, onSave }: { profiles: Profile
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn ghost" onClick={() => setDraft(structuredClone(DEFAULT_PROFILES))} title="Put back the built-in list">
+          <button type="button" className="btn ghost" onClick={() => setDraft({ ...structuredClone(DEFAULT_PROFILES), hidden: [] })} title="Put back the built-in list">
             Restore defaults
           </button>
           <span className="spacer" />
@@ -157,13 +158,18 @@ export function ProfileEditor({ profiles, onClose, onSave }: { profiles: Profile
       />
       <div className="editor">
         <ul className="editor-list">
-          {list.map((p) => (
-            <li key={p.id}>
-              <button type="button" className={p.id === current?.id ? 'on' : ''} onClick={() => setSelected(p.id)}>
-                {p.name}
-              </button>
-            </li>
-          ))}
+          {list.map((p, i) => {
+            const brand = (p as { brand?: string }).brand ?? 'Your own';
+            const prev = i > 0 ? ((list[i - 1] as { brand?: string }).brand ?? 'Your own') : null;
+            return (
+              <li key={p.id}>
+                {kind !== 'filaments' && brand !== prev && <div className="list-brand">{brand}</div>}
+                <button type="button" className={p.id === current?.id ? 'on' : ''} onClick={() => setSelected(p.id)}>
+                  {p.name}
+                </button>
+              </li>
+            );
+          })}
           <li className="editor-actions">
             <button type="button" className="btn sm" onClick={() => add()}>
               <Icon.Plus width={15} height={15} /> New

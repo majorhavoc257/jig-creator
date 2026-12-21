@@ -8,28 +8,467 @@
         "bedDepth": 220,
         "maxHeight": 145,
         "margin": 5,
-        "notes": "220 x 550 mm with the conveyor",
+        "notes": "220 x 500 mm with the conveyor.",
         "mountGrid": {
           "pitch": 35,
           "originX": 110,
           "originY": 110,
           "thread": "M4",
           "notes": "Stock bed has M4 tapped holes on 35 mm centres. Grid position is an estimate: check it with the hole grid SVG and adjust the shift."
-        }
+        },
+        "brand": "xTool"
       },
       {
         "id": "xtool-f1",
+        "brand": "xTool",
         "name": "xTool F1",
         "bedWidth": 115,
         "bedDepth": 115,
         "maxHeight": 100,
         "margin": 3,
-        "notes": "115 x 400 mm with the slide extension"
+        "notes": "115 x 400 mm with the slide extension. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-f1-lite",
+        "brand": "xTool",
+        "name": "xTool F1 Lite",
+        "bedWidth": 100,
+        "bedDepth": 100,
+        "maxHeight": 100,
+        "margin": 3,
+        "notes": "Work area is an estimate. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-f2",
+        "brand": "xTool",
+        "name": "xTool F2",
+        "bedWidth": 115,
+        "bedDepth": 115,
+        "maxHeight": 100,
+        "margin": 3,
+        "notes": "115 x 400 mm with the slide extension. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-f2-ultra",
+        "brand": "xTool",
+        "name": "xTool F2 Ultra",
+        "bedWidth": 220,
+        "bedDepth": 220,
+        "maxHeight": 150,
+        "margin": 5,
+        "notes": "220 x 500 mm with the conveyor. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-f2-ultra-uv",
+        "brand": "xTool",
+        "name": "xTool F2 Ultra UV",
+        "bedWidth": 200,
+        "bedDepth": 200,
+        "maxHeight": 150,
+        "margin": 5,
+        "notes": "200 x 500 mm with the conveyor. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-m1",
+        "brand": "xTool",
+        "name": "xTool M1",
+        "bedWidth": 385,
+        "bedDepth": 300,
+        "maxHeight": 45,
+        "margin": 5,
+        "notes": "Work area is an estimate. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-m1-ultra",
+        "brand": "xTool",
+        "name": "xTool M1 Ultra",
+        "bedWidth": 300,
+        "bedDepth": 300,
+        "maxHeight": 45,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-m2",
+        "brand": "xTool",
+        "name": "xTool M2",
+        "bedWidth": 426,
+        "bedDepth": 320,
+        "maxHeight": 45,
+        "margin": 5,
+        "notes": "Laser module work area. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-s1-20w",
+        "brand": "xTool",
+        "name": "xTool S1 20W",
+        "bedWidth": 498,
+        "bedDepth": 330,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-s1-40w",
+        "brand": "xTool",
+        "name": "xTool S1 40W",
+        "bedWidth": 498,
+        "bedDepth": 319,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-d1-pro",
+        "brand": "xTool",
+        "name": "xTool D1 Pro",
+        "bedWidth": 430,
+        "bedDepth": 390,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Open frame: raise it on risers for taller items. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-p2-p2s",
+        "brand": "xTool",
+        "name": "xTool P2 / P2S",
+        "bedWidth": 600,
+        "bedDepth": 305,
+        "maxHeight": 18,
+        "margin": 5,
+        "notes": "Taller items need the riser base. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-p3",
+        "brand": "xTool",
+        "name": "xTool P3",
+        "bedWidth": 914,
+        "bedDepth": 458,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "xtool-x1",
+        "brand": "xTool",
+        "name": "xTool X1",
+        "bedWidth": 615,
+        "bedDepth": 320,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "glowforge-aura",
+        "brand": "Glowforge",
+        "name": "Glowforge Aura",
+        "bedWidth": 305,
+        "bedDepth": 305,
+        "maxHeight": 13,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "glowforge-spark",
+        "brand": "Glowforge",
+        "name": "Glowforge Spark",
+        "bedWidth": 203,
+        "bedDepth": 305,
+        "maxHeight": 13,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "glowforge-pro-plus",
+        "brand": "Glowforge",
+        "name": "Glowforge Pro / Plus",
+        "bedWidth": 495,
+        "bedDepth": 279,
+        "maxHeight": 13,
+        "margin": 5,
+        "notes": "Pro passthrough takes longer stock. Max height is an estimate; check your manual."
+      },
+      {
+        "id": "creality-falcon2-22w-40w",
+        "brand": "Creality",
+        "name": "Creality Falcon2 22W / 40W",
+        "bedWidth": 400,
+        "bedDepth": 415,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "creality-falcon2-pro",
+        "brand": "Creality",
+        "name": "Creality Falcon2 Pro",
+        "bedWidth": 400,
+        "bedDepth": 415,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "creality-falcon-a1",
+        "brand": "Creality",
+        "name": "Creality Falcon A1",
+        "bedWidth": 305,
+        "bedDepth": 381,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "creality-falcon-a1-pro",
+        "brand": "Creality",
+        "name": "Creality Falcon A1 Pro",
+        "bedWidth": 268,
+        "bedDepth": 358,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "creality-falcon-t1",
+        "brand": "Creality",
+        "name": "Creality Falcon T1",
+        "bedWidth": 175,
+        "bedDepth": 175,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "ortur-laser-master-3",
+        "brand": "Ortur",
+        "name": "Ortur Laser Master 3",
+        "bedWidth": 400,
+        "bedDepth": 400,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "ortur-laser-master-h10",
+        "brand": "Ortur",
+        "name": "Ortur Laser Master H10",
+        "bedWidth": 300,
+        "bedDepth": 300,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "ortur-h20",
+        "brand": "Ortur",
+        "name": "Ortur H20",
+        "bedWidth": 420,
+        "bedDepth": 300,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "atomstack-a10-a20-pro",
+        "brand": "Atomstack",
+        "name": "Atomstack A10 / A20 Pro",
+        "bedWidth": 410,
+        "bedDepth": 400,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "atomstack-a30-pro-s20-pro",
+        "brand": "Atomstack",
+        "name": "Atomstack A30 Pro / S20 Pro",
+        "bedWidth": 400,
+        "bedDepth": 400,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "sculpfun-s9",
+        "brand": "Sculpfun",
+        "name": "Sculpfun S9",
+        "bedWidth": 410,
+        "bedDepth": 415,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "sculpfun-s30-pro",
+        "brand": "Sculpfun",
+        "name": "Sculpfun S30 Pro",
+        "bedWidth": 380,
+        "bedDepth": 385,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "sculpfun-s30-pro-max",
+        "brand": "Sculpfun",
+        "name": "Sculpfun S30 Pro Max",
+        "bedWidth": 370,
+        "bedDepth": 360,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "sculpfun-s30-ultra",
+        "brand": "Sculpfun",
+        "name": "Sculpfun S30 Ultra",
+        "bedWidth": 590,
+        "bedDepth": 595,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "sculpfun-icube-ultra",
+        "brand": "Sculpfun",
+        "name": "Sculpfun iCube Ultra",
+        "bedWidth": 150,
+        "bedDepth": 150,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "laserpecker-lp4-lp5",
+        "brand": "LaserPecker",
+        "name": "LaserPecker LP4 / LP5",
+        "bedWidth": 160,
+        "bedDepth": 120,
+        "maxHeight": 100,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "laserpecker-lx2",
+        "brand": "LaserPecker",
+        "name": "LaserPecker LX2",
+        "bedWidth": 500,
+        "bedDepth": 305,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "omtech-polar-lite",
+        "brand": "OMTech",
+        "name": "OMTech Polar Lite",
+        "bedWidth": 510,
+        "bedDepth": 300,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "omtech-pronto-35",
+        "brand": "OMTech",
+        "name": "OMTech Pronto 35",
+        "bedWidth": 700,
+        "bedDepth": 500,
+        "maxHeight": 100,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "thunder-laser-bolt",
+        "brand": "Thunder Laser",
+        "name": "Thunder Laser Bolt",
+        "bedWidth": 508,
+        "bedDepth": 305,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "thunder-laser-nova-24",
+        "brand": "Thunder Laser",
+        "name": "Thunder Laser Nova 24",
+        "bedWidth": 600,
+        "bedDepth": 399,
+        "maxHeight": 150,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "thunder-laser-nova-35",
+        "brand": "Thunder Laser",
+        "name": "Thunder Laser Nova 35",
+        "bedWidth": 900,
+        "bedDepth": 600,
+        "maxHeight": 200,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "two-trees-ts2-pro",
+        "brand": "Two Trees",
+        "name": "Two Trees TS2 Pro",
+        "bedWidth": 450,
+        "bedDepth": 450,
+        "maxHeight": 50,
+        "margin": 5,
+        "notes": "Max height is an estimate; check your manual."
+      },
+      {
+        "id": "commarker-b4-b6-fiber",
+        "brand": "ComMarker",
+        "name": "ComMarker B4 / B6 fiber",
+        "bedWidth": 150,
+        "bedDepth": 150,
+        "maxHeight": 100,
+        "margin": 3,
+        "notes": "Galvo lens field. Max height is an estimate; check your manual."
       }
     ],
     "printers": [
       {
+        "id": "bambu-lab-a1-mini",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab A1 mini",
+        "plateWidth": 180,
+        "plateDepth": 180,
+        "maxHeight": 180,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-a1",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab A1",
+        "plateWidth": 256,
+        "plateDepth": 256,
+        "maxHeight": 256,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-a2l",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab A2L",
+        "plateWidth": 330,
+        "plateDepth": 320,
+        "maxHeight": 325,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-p1p-p1s",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab P1P / P1S",
+        "plateWidth": 256,
+        "plateDepth": 256,
+        "maxHeight": 256,
+        "margin": 5
+      },
+      {
         "id": "bambu-p2s",
+        "brand": "Bambu Lab",
         "name": "Bambu Lab P2S",
         "plateWidth": 256,
         "plateDepth": 256,
@@ -37,7 +476,136 @@
         "margin": 5
       },
       {
+        "id": "bambu-lab-p3c",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab P3C",
+        "plateWidth": 256,
+        "plateDepth": 256,
+        "maxHeight": 260,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-x1-carbon-x1e",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab X1 Carbon / X1E",
+        "plateWidth": 256,
+        "plateDepth": 256,
+        "maxHeight": 256,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-x2d",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab X2D",
+        "plateWidth": 256,
+        "plateDepth": 256,
+        "maxHeight": 260,
+        "margin": 5,
+        "notes": "About 235 mm wide when printing with both nozzles."
+      },
+      {
+        "id": "bambu-lab-h2s",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab H2S",
+        "plateWidth": 340,
+        "plateDepth": 320,
+        "maxHeight": 340,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-h2d-h2d-pro",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab H2D / H2D Pro",
+        "plateWidth": 350,
+        "plateDepth": 320,
+        "maxHeight": 325,
+        "margin": 5,
+        "notes": "Width depends on the nozzle used; less with both nozzles."
+      },
+      {
+        "id": "bambu-lab-h2c",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab H2C",
+        "plateWidth": 330,
+        "plateDepth": 320,
+        "maxHeight": 325,
+        "margin": 5
+      },
+      {
+        "id": "bambu-lab-h3c",
+        "brand": "Bambu Lab",
+        "name": "Bambu Lab H3C",
+        "plateWidth": 330,
+        "plateDepth": 320,
+        "maxHeight": 325,
+        "margin": 5
+      },
+      {
+        "id": "prusa-mini",
+        "brand": "Prusa",
+        "name": "Prusa MINI+",
+        "plateWidth": 180,
+        "plateDepth": 180,
+        "maxHeight": 180,
+        "margin": 5
+      },
+      {
+        "id": "prusa-mk3s",
+        "brand": "Prusa",
+        "name": "Prusa MK3S+",
+        "plateWidth": 250,
+        "plateDepth": 210,
+        "maxHeight": 210,
+        "margin": 5
+      },
+      {
+        "id": "prusa-mk4s",
+        "brand": "Prusa",
+        "name": "Prusa MK4S",
+        "plateWidth": 250,
+        "plateDepth": 210,
+        "maxHeight": 220,
+        "margin": 5
+      },
+      {
+        "id": "prusa-core-one-one",
+        "brand": "Prusa",
+        "name": "Prusa CORE One / One+",
+        "plateWidth": 250,
+        "plateDepth": 220,
+        "maxHeight": 270,
+        "margin": 5
+      },
+      {
+        "id": "prusa-core-one-l",
+        "brand": "Prusa",
+        "name": "Prusa CORE One L",
+        "plateWidth": 300,
+        "plateDepth": 300,
+        "maxHeight": 330,
+        "margin": 5
+      },
+      {
+        "id": "prusa-xl",
+        "brand": "Prusa",
+        "name": "Prusa XL",
+        "plateWidth": 360,
+        "plateDepth": 360,
+        "maxHeight": 360,
+        "margin": 5
+      },
+      {
+        "id": "prusa-pro-ht90",
+        "brand": "Prusa",
+        "name": "Prusa Pro HT90",
+        "plateWidth": 300,
+        "plateDepth": 300,
+        "maxHeight": 400,
+        "margin": 5
+      },
+      {
         "id": "generic-220",
+        "brand": "Other",
         "name": "Generic 220 mm printer",
         "plateWidth": 220,
         "plateDepth": 220,
