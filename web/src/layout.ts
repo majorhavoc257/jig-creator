@@ -641,27 +641,57 @@ export function fitToGrid(o: GridFitInput): GridFit | null {
         }
       }
 
-      const chosen: Array<{ x: number; y: number }> = [];
-      let gL = L, gT = T, gR = R, gB = B;
-      for (const [cx, cy] of [[L, T], [R, T], [R, B], [L, B]]) {
-        const sorted = valid.filter((h) => !chosen.includes(h)).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
-        for (const h of sorted) {
-          const nL = Math.min(gL, h.x - keep), nR = Math.max(gR, h.x + keep);
-          const nT = Math.min(gT, h.y - keep), nB = Math.max(gB, h.y + keep);
-          if (nL < plateLeftMin - EPS || nT < plateTopMin - EPS || nR > plateRightMax + EPS || nB > plateBottomMax + EPS) continue;
-          if (nR - nL > o.maxWidth + EPS || nB - nT > o.maxDepth + EPS) continue;
-          if (!insideRoundedRect(h.x, h.y, nL, nT, nR, nB, o.cornerRadius, keep - 1e-6)) continue;
-          if (chosen.some((c) => !insideRoundedRect(c.x, c.y, nL, nT, nR, nB, o.cornerRadius, keep - 1e-6))) continue;
-          chosen.push(h);
-          gL = nL; gR = nR; gT = nT; gB = nB;
-          break;
+      type H = { x: number; y: number };
+      /** Plate bounds after growing to take these holes, or null if they don't fit. */
+      const grow = (hs: H[]) => {
+        let nL = L, nT = T, nR = R, nB = B;
+        for (const h of hs) {
+          nL = Math.min(nL, h.x - keep);
+          nR = Math.max(nR, h.x + keep);
+          nT = Math.min(nT, h.y - keep);
+          nB = Math.max(nB, h.y + keep);
         }
-      }
-
-      const spreadX = chosen.length ? Math.max(...chosen.map((h) => h.x)) - Math.min(...chosen.map((h) => h.x)) : 0;
-      const spreadY = chosen.length ? Math.max(...chosen.map((h) => h.y)) - Math.min(...chosen.map((h) => h.y)) : 0;
-      const growth = (gR - gL) * (gB - gT) - (R - L) * (B - T);
-      const score = chosen.length * 1000 + Math.min(spreadX, spreadY) - growth / 200;
+        if (nL < plateLeftMin - EPS || nT < plateTopMin - EPS || nR > plateRightMax + EPS || nB > plateBottomMax + EPS) return null;
+        if (nR - nL > o.maxWidth + EPS || nB - nT > o.maxDepth + EPS) return null;
+        if (hs.some((h) => !insideRoundedRect(h.x, h.y, nL, nT, nR, nB, o.cornerRadius, keep - 1e-6))) return null;
+        return { nL, nT, nR, nB };
+      };
+      // Even patterns first: a rectangle of four holes, then a matched pair,
+      // each as wide as possible and centred on the jig.
+      let chosen: H[] = [];
+      let box = { nL: L, nT: T, nR: R, nB: B };
+      let patternScore = -Infinity;
+      const consider = (hs: H[], base: number) => {
+        const g = grow(hs);
+        if (!g) return;
+        const xs = hs.map((h) => h.x), ys = hs.map((h) => h.y);
+        const spreadX = Math.max(...xs) - Math.min(...xs), spreadY = Math.max(...ys) - Math.min(...ys);
+        const off = Math.hypot((Math.max(...xs) + Math.min(...xs)) / 2 - (g.nL + g.nR) / 2, (Math.max(...ys) + Math.min(...ys)) / 2 - (g.nT + g.nB) / 2);
+        const growth = (g.nR - g.nL) * (g.nB - g.nT) - (R - L) * (B - T);
+        const sc = base + (hs.length === 2 ? Math.hypot(spreadX, spreadY) / 2 : Math.min(spreadX, spreadY)) + 0.25 * Math.max(spreadX, spreadY) - 1.5 * off - growth / 200;
+        if (sc > patternScore) {
+          patternScore = sc;
+          chosen = hs;
+          box = g;
+        }
+      };
+      const key = (x: number, y: number) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
+      const validSet = new Set(valid.map((h) => key(h.x, h.y)));
+      const lineXs = [...new Set(valid.map((h) => Math.round(h.x * 100) / 100))].sort((p, q) => p - q);
+      const lineYs = [...new Set(valid.map((h) => Math.round(h.y * 100) / 100))].sort((p, q) => p - q);
+      for (let i = 0; i < lineXs.length; i++)
+        for (let j = i + 1; j < lineXs.length; j++)
+          for (let k = 0; k < lineYs.length; k++)
+            for (let m = k + 1; m < lineYs.length; m++) {
+              const x1 = lineXs[i], x2 = lineXs[j], y1 = lineYs[k], y2 = lineYs[m];
+              if (validSet.has(key(x1, y1)) && validSet.has(key(x2, y1)) && validSet.has(key(x1, y2)) && validSet.has(key(x2, y2)))
+                consider([{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }], 4000);
+            }
+      if (!chosen.length)
+        for (let i = 0; i < valid.length; i++) for (let j = i + 1; j < valid.length; j++) consider([valid[i], valid[j]], 2000);
+      if (!chosen.length) for (const h of valid) consider([h], 1000);
+      const gL = box.nL, gT = box.nT, gR = box.nR, gB = box.nB;
+      const score = chosen.length ? patternScore : 0;
       if (!best || score > best.score + EPS) {
         best = {
           score,

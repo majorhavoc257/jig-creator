@@ -215,3 +215,18 @@ describe('notches and labels', () => {
       }
   });
 });
+
+describe('even screw pattern', () => {
+  for (const [q, mode] of [[9, 'fit'], [2, 'max'], [6, 'fit']] as const) {
+    it(`uses four holes on a rectangle for ${q} tins (${mode})`, () => {
+      const p = defaultProject();
+      p.items = [itemFromPreset(PRESETS[0], q)];
+      p.settings.mountHoles = true;
+      p.settings.plateMode = mode;
+      const holes = computeLayout(p, profiles).mountHoles;
+      expect(holes).toHaveLength(4);
+      expect(new Set(holes.map((h) => h.x)).size).toBe(2);
+      expect(new Set(holes.map((h) => h.y)).size).toBe(2);
+    });
+  }
+});
