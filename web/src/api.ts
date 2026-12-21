@@ -4,6 +4,7 @@ import type { JigProject, Profiles } from './types';
 export interface ProjectSummary {
   id: string;
   name: string;
+  template?: boolean;
   updatedAt: string;
 }
 

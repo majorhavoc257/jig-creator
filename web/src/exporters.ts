@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import { strToU8, zipSync } from 'fflate';
 import type { JigItem, Layout, LaserProfile, Placement } from './types';
 import { buildJigGeometry, buildTestRing, type JigBuildOptions } from './geometry';
+import { itemPolygon } from './shapes';
 
 export function download(name: string, data: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -59,9 +61,90 @@ function escapeXml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 }
 
+/** One indexed mesh (vertices welded) per solid, in Z-up millimetres. */
+function meshXml(geo: THREE.BufferGeometry): string {
+  const g = toZUp(geo);
+  const pos = g.getAttribute('position');
+  const index = g.getIndex();
+  const map = new Map<string, number>();
+  const verts: string[] = [];
+  const tris: string[] = [];
+  const vid = (i: number) => {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const key = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
+    let id = map.get(key);
+    if (id === undefined) {
+      id = verts.length;
+      map.set(key, id);
+      verts.push(`<vertex x="${fmt(x)}" y="${fmt(y)}" z="${fmt(z)}"/>`);
+    }
+    return id;
+  };
+  const count = index ? index.count : pos.count;
+  for (let t = 0; t + 2 < count; t += 3) {
+    const a = vid(index ? index.getX(t) : t), b = vid(index ? index.getX(t + 1) : t + 1), c = vid(index ? index.getX(t + 2) : t + 2);
+    if (a === b || b === c || a === c) continue;
+    tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}"/>`);
+  }
+  return `<mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh>`;
+}
+
+export interface ThreeMfMeta {
+  title: string;
+  description: string;
+}
+
+/**
+ * A 3MF package with the jig as one object made of several parts, placed on
+ * the plate's centre. Bambu Studio and other slicers open it as one object.
+ */
+export function jig3mf(layout: Layout, options: JigBuildOptions, meta: ThreeMfMeta, plate = { w: 256, d: 256 }): Uint8Array {
+  const solids = buildJigGeometry(layout, options);
+  const parts = solids.map((g, i) => `<object id="${i + 1}" type="model">${meshXml(g)}</object>`);
+  const groupId = solids.length + 1;
+  const components = solids.map((_, i) => `<component objectid="${i + 1}"/>`).join('');
+  // Jig spans x 0..W and y -D..0 after toZUp; move its centre to the plate centre.
+  const tx = plate.w / 2 - layout.plateWidth / 2;
+  const ty = plate.d / 2 + layout.plateDepth / 2;
+  const model = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <metadata name="Title">${escapeXml(meta.title)}</metadata>
+  <metadata name="Designer">Jig Creator</metadata>
+  <metadata name="Description">${escapeXml(meta.description)}</metadata>
+  <metadata name="Application">Jig Creator</metadata>
+  <resources>
+    ${parts.join('\n    ')}
+    <object id="${groupId}" name="${escapeXml(meta.title)}" type="model"><components>${components}</components></object>
+  </resources>
+  <build><item objectid="${groupId}" transform="1 0 0 0 1 0 0 0 1 ${fmt(tx)} ${fmt(ty)} 0"/></build>
+</model>`;
+  const files = {
+    '[Content_Types].xml': strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
+</Types>`),
+    '_rels/.rels': strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
+</Relationships>`),
+    '3D/3dmodel.model': strToU8(model),
+  };
+  return zipSync(files, { level: 6 });
+}
+
+export function exportJig3mf(layout: Layout, options: JigBuildOptions, meta: ThreeMfMeta, plate: { w: number; d: number }) {
+  const data = jig3mf(layout, options, meta, plate);
+  download(`${safeName(meta.title)}.3mf`, data.buffer as ArrayBuffer, 'model/3mf');
+}
+
 function itemOutlineSvg(p: Placement, ox: number, oy: number): string {
   const cx = p.cx + ox, cy = p.cy + oy;
   if (p.shape === 'circle') return `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="${fmt(p.itemW / 2)}"/>`;
+  if (p.shape === 'custom') {
+    const pts = itemPolygon(p).map(([x, y]) => `${fmt(x + ox)},${fmt(y + oy)}`).join(' ');
+    return `<polygon points="${pts}"/>`;
+  }
   const r = p.shape === 'rounded' ? p.itemCornerRadius : 0;
   return `<rect x="${fmt(cx - p.itemW / 2)}" y="${fmt(cy - p.itemD / 2)}" width="${fmt(p.itemW)}" height="${fmt(p.itemD)}" rx="${fmt(r)}"/>`;
 }
@@ -88,7 +171,7 @@ export function placementSvg(layout: Layout, laser: LaserProfile, items: JigItem
   <!-- Jig Creator placement template for ${escapeXml(laser.name)}. Delete the jig outline and centre marks before engraving. -->
   ${labels}
   <g id="jig-outline" fill="none" stroke="#888888" stroke-width="0.2">
-    <rect x="${fmt(ox)}" y="${fmt(oy)}" width="${fmt(layout.plateWidth)}" height="${fmt(layout.plateDepth)}"/>
+    <rect x="${fmt(ox)}" y="${fmt(oy)}" width="${fmt(layout.plateWidth)}" height="${fmt(layout.plateDepth)}" rx="${fmt(layout.cornerRadius)}"/>
   </g>
   <g id="item-outlines" fill="none" stroke="#0066ff" stroke-width="0.2">
     ${outlines}

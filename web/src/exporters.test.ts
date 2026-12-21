@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILES, defaultProject, itemFromPreset, PRESETS } from './defaults';
-import { jigStl, placementSvg } from './exporters';
+import { jig3mf, jigStl, placementSvg } from './exporters';
+import { buildOptionsFrom } from './geometry';
+import { unzipSync, strFromU8 } from 'fflate';
 import { computeLayout } from './layout';
 
 function stlBounds(view: DataView) {
@@ -25,11 +27,11 @@ describe('exports', () => {
   const layout = computeLayout(project, DEFAULT_PROFILES);
 
   it('writes a Z-up STL the size of the jig', () => {
-    const { count, size, min } = stlBounds(jigStl(layout, { floorThickness: 2, pocketDepth: 5, screwHoleDiameter: 4.5, screwHeadDiameter: 8.5, seatThickness: 3 }));
+    const { count, size, min } = stlBounds(jigStl(layout, buildOptionsFrom(project.settings)));
     expect(count).toBeGreaterThan(100);
     expect(size[0]).toBeCloseTo(layout.plateWidth, 2);
     expect(size[1]).toBeCloseTo(layout.plateDepth, 2);
-    expect(size[2]).toBeCloseTo(7, 2);
+    expect(size[2]).toBeCloseTo(layout.height, 2);
     expect(min[2]).toBeCloseTo(0, 3);
   });
 
@@ -46,11 +48,53 @@ describe('mounted jig STL', () => {
     p.items = [itemFromPreset(PRESETS[0], 4)];
     p.settings.mountHoles = true;
     const layout = computeLayout(p, DEFAULT_PROFILES);
-    const opts = { floorThickness: 2, pocketDepth: 5, screwHoleDiameter: 4.5, screwHeadDiameter: 8.5, seatThickness: 3 };
+    const opts = buildOptionsFrom(p.settings);
     const { size, count } = stlBounds(jigStl(layout, opts));
     expect(size[0]).toBeCloseTo(layout.plateWidth, 2);
     expect(size[1]).toBeCloseTo(layout.plateDepth, 2);
-    expect(size[2]).toBeCloseTo(7, 2);
+    expect(size[2]).toBeCloseTo(layout.height, 2);
     expect(count).toBeGreaterThan(stlBounds(jigStl({ ...layout, mountHoles: [] }, opts)).count);
+  });
+});
+
+describe('finishing and extras', () => {
+  const base = () => {
+    const p = defaultProject();
+    p.items = [itemFromPreset(PRESETS[0], 4)];
+    return p;
+  };
+
+  it('keeps the outer size with a rounded edge, notches, labels and cut-outs', () => {
+    const p = base();
+    p.settings.edgeStyle = 'round';
+    p.settings.edgeSize = 1.5;
+    p.settings.floorCutouts = true;
+    p.settings.slotNumbers = true;
+    p.settings.labelText = 'TINS';
+    p.items[0].notch = 'sides';
+    const layout = computeLayout(p, DEFAULT_PROFILES);
+    expect(layout.texts.length).toBeGreaterThan(0);
+    const { size, min } = stlBounds(jigStl(layout, buildOptionsFrom(p.settings)));
+    expect(size[0]).toBeCloseTo(layout.plateWidth, 1);
+    expect(size[1]).toBeCloseTo(layout.plateDepth, 1);
+    expect(size[2]).toBeCloseTo(layout.height + p.settings.textHeight, 1);
+    expect(min[2]).toBeCloseTo(0, 3);
+  });
+
+  it('uses each item\'s own pocket depth for the jig height', () => {
+    const p = base();
+    p.items[0].pocketDepth = 9;
+    const layout = computeLayout(p, DEFAULT_PROFILES);
+    expect(layout.height).toBeCloseTo(p.settings.floorThickness + 9, 3);
+  });
+
+  it('writes a 3MF package with the model and title', () => {
+    const p = base();
+    const layout = computeLayout(p, DEFAULT_PROFILES);
+    const zip = unzipSync(jig3mf(layout, buildOptionsFrom(p.settings), { title: 'Tin & lid', description: 'test' }));
+    const model = strFromU8(zip['3D/3dmodel.model']);
+    expect(zip['[Content_Types].xml']).toBeTruthy();
+    expect(model).toContain('Tin &amp; lid');
+    expect((model.match(/<triangle /g) ?? []).length).toBeGreaterThan(100);
   });
 });

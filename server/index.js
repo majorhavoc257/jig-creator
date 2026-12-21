@@ -77,7 +77,8 @@ app.get('/api/projects', async () => {
       const file = path.join(PROJECTS_DIR, f);
       try {
         const [raw, info] = await Promise.all([readFile(file, 'utf8'), stat(file)]);
-        return { id: f.slice(0, -5), name: JSON.parse(raw).name ?? f, updatedAt: info.mtime.toISOString() };
+        const body = JSON.parse(raw);
+        return { id: f.slice(0, -5), name: body.name ?? f, template: body.template === true, updatedAt: info.mtime.toISOString() };
       } catch {
         return null;
       }
@@ -101,7 +102,7 @@ app.put('/api/projects/:id', async (req, reply) => {
   if (!ID_RE.test(id)) return reply.code(400).send({ error: 'Bad id' });
   if (!validProject(req.body)) return reply.code(400).send({ error: 'Not a Jig Creator project' });
   await writeAtomic(projectFile(id), JSON.stringify(req.body, null, 2));
-  return { id, name: req.body.name, updatedAt: new Date().toISOString() };
+  return { id, name: req.body.name, template: req.body.template === true, updatedAt: new Date().toISOString() };
 });
 
 app.delete('/api/projects/:id', async (req, reply) => {

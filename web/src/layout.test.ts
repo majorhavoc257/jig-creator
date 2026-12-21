@@ -165,3 +165,53 @@ describe('screw mounting', () => {
     expect(mounted(2, 'max').layout.mountHoles.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('moved pockets', () => {
+  it('keeps a dragged pocket where it was put, in bed coordinates', () => {
+    const p = defaultProject();
+    p.items = [itemFromPreset(PRESETS[0], 2)];
+    const auto = computeLayout(p, profiles);
+    const [a, b] = auto.placements;
+    p.manual = {
+      positions: {
+        [a.key]: { x: 60, y: 60, rotated: false },
+        [b.key]: { x: 150, y: 140, rotated: false },
+      },
+    };
+    const layout = computeLayout(p, profiles);
+    expect(layout.strategy).toBe('manual');
+    const moved = layout.placements.find((q) => q.key === b.key)!;
+    expect(moved.cx + layout.offsetX).toBeCloseTo(150, 3);
+    expect(moved.cy + layout.offsetY).toBeCloseTo(140, 3);
+    expect(layout.warnings).toHaveLength(0);
+  });
+
+  it('places new copies in free space and warns about overlaps', () => {
+    const p = defaultProject();
+    p.items = [itemFromPreset(PRESETS[0], 3)];
+    const first = computeLayout(p, profiles).placements[0];
+    p.manual = { positions: { [first.key]: { x: 40, y: 40, rotated: false }, [`${first.itemId}:1`]: { x: 50, y: 50, rotated: false } } };
+    const layout = computeLayout(p, profiles);
+    expect(layout.placements).toHaveLength(3);
+    expect(layout.warnings.some((w) => w.includes('closer than the wall'))).toBe(true);
+  });
+});
+
+describe('notches and labels', () => {
+  it('keeps notched pockets apart and adds room for a label', () => {
+    const p = defaultProject();
+    p.items = [{ ...itemFromPreset(PRESETS[0], 4), notch: 'sides' as const }];
+    p.settings.labelText = 'TINS';
+    const layout = computeLayout(p, profiles);
+    expect(layout.placements).toHaveLength(4);
+    expect(layout.texts.some((t) => t.text === 'TINS')).toBe(true);
+    const ps = layout.placements;
+    for (let i = 0; i < ps.length; i++)
+      for (let j = i + 1; j < ps.length; j++) {
+        const dx = Math.abs(ps[i].cx - ps[j].cx), dy = Math.abs(ps[i].cy - ps[j].cy);
+        // Notches stick out sideways by the notch radius on both sides.
+        const sideways = dy < ps[i].pocketD;
+        expect(sideways ? dx : dy).toBeGreaterThanOrEqual((sideways ? ps[i].pocketW + 2 * ps[i].notchRadius : ps[i].pocketD) + p.settings.wall - 1e-6);
+      }
+  });
+});

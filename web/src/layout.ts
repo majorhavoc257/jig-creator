@@ -1,17 +1,25 @@
-import type { JigItem, JigProject, Layout, MountGrid, MountHole, Placement, Profiles } from './types';
+import { bounds, distanceToPocket, insideRoundedRect, notchCentres, pocketBox, rotateCW } from './shapes';
+import { measureText } from './text';
+import type { JigItem, JigProject, Layout, MountHole, NotchSide, Placement, Profiles, Pt, TextMark } from './types';
 
-/** A pocket waiting to be placed. Sizes include clearance. */
+/** A pocket waiting to be placed. `w`/`d` is its footprint, including notches. */
 interface Pocket {
   item: JigItem;
   copy: number;
   w: number;
   d: number;
+  /** Pocket size without notches, unrotated. */
+  pw: number;
+  pd: number;
+  /** Pocket centre relative to the footprint centre, unrotated. */
+  ox: number;
+  oy: number;
   clearance: number;
 }
 
 interface Spot {
   pocket: Pocket;
-  /** Centre, relative to the top-left of the packing region. */
+  /** Footprint centre, relative to the top-left of the packing region. */
   cx: number;
   cy: number;
   rotated: boolean;
@@ -24,17 +32,40 @@ interface PackResult {
 
 const EPS = 1e-6;
 
+export function keyOf(itemId: string, copy: number): string {
+  return `${itemId}:${copy}`;
+}
+
+/** Item size without clearance, before rotation. */
+export function itemSize(item: JigItem): { w: number; d: number } {
+  if (item.shape === 'circle') return { w: item.diameter, d: item.diameter };
+  return { w: item.width, d: item.depth };
+}
+
 export function pocketSize(item: JigItem, clearance: number): { w: number; d: number } {
-  if (item.shape === 'circle') {
-    const p = item.diameter + 2 * clearance;
-    return { w: p, d: p };
-  }
-  return { w: item.width + 2 * clearance, d: item.depth + 2 * clearance };
+  const s = itemSize(item);
+  return { w: s.w + 2 * clearance, d: s.d + 2 * clearance };
 }
 
 export function itemClearance(item: JigItem, filamentClearance: number): number {
   return item.clearance ?? filamentClearance;
 }
+
+function makePocket(item: JigItem, copy: number, clearance: number): Pocket {
+  const { w: pw, d: pd } = pocketSize(item, clearance);
+  const r = item.notch === 'none' ? 0 : Math.max(0, item.notchRadius);
+  let w = pw, d = pd, ox = 0, oy = 0;
+  switch (item.notch) {
+    case 'left': w += r; ox = r / 2; break;
+    case 'right': w += r; ox = -r / 2; break;
+    case 'top': d += r; oy = r / 2; break;
+    case 'bottom': d += r; oy = -r / 2; break;
+    case 'sides': w += 2 * r; break;
+  }
+  return { item, copy, w, d, pw, pd, ox, oy, clearance };
+}
+
+const NOTCH_CW: Record<NotchSide, NotchSide> = { none: 'none', left: 'top', top: 'right', right: 'bottom', bottom: 'left', sides: 'sides' };
 
 /**
  * Rectangular grid of identical pockets. When everything fits, picks the
@@ -131,7 +162,7 @@ export function mixedPack(pockets: Pocket[], W: number, H: number, gap: number):
   const order = [...pockets].sort((a, b) => b.w * b.d - a.w * a.d || Math.max(b.w, b.d) - Math.max(a.w, a.d));
 
   for (const pk of order) {
-    const canRotate = pk.item.shape !== 'circle' && Math.abs(pk.w - pk.d) > EPS;
+    const canRotate = canRotateItem(pk.item) && Math.abs(pk.w - pk.d) > EPS;
     const options = [{ w: pk.w + gap, h: pk.d + gap, rotated: false }];
     if (canRotate) options.push({ w: pk.d + gap, h: pk.w + gap, rotated: true });
 
@@ -141,7 +172,6 @@ export function mixedPack(pockets: Pocket[], W: number, H: number, gap: number):
         if (o.w > f.w + EPS || o.h > f.h + EPS) continue;
         const short = Math.min(f.w - o.w, f.h - o.h);
         const long = Math.max(f.w - o.w, f.h - o.h);
-        // Prefer tight fits, then positions near the top-left so the jig stays compact.
         if (
           !best ||
           short < best.short - EPS ||
@@ -158,7 +188,6 @@ export function mixedPack(pockets: Pocket[], W: number, H: number, gap: number):
     const used = best.r;
     spots.push({ pocket: pk, cx: used.x + (used.w - gap) / 2, cy: used.y + (used.h - gap) / 2, rotated: best.rotated });
 
-    // Split every free rectangle that overlaps the used one.
     const next: Rect[] = [];
     for (const f of free) {
       if (used.x >= f.x + f.w - EPS || used.x + used.w <= f.x + EPS || used.y >= f.y + f.h - EPS || used.y + used.h <= f.y + EPS) {
@@ -170,7 +199,6 @@ export function mixedPack(pockets: Pocket[], W: number, H: number, gap: number):
       if (used.y > f.y + EPS) next.push({ x: f.x, y: f.y, w: f.w, h: used.y - f.y });
       if (used.y + used.h < f.y + f.h - EPS) next.push({ x: f.x, y: used.y + used.h, w: f.w, h: f.y + f.h - used.y - used.h });
     }
-    // Drop free rectangles contained in another.
     free = next.filter(
       (a, i) =>
         !next.some(
@@ -184,6 +212,55 @@ export function mixedPack(pockets: Pocket[], W: number, H: number, gap: number):
   return { spots, unplaced };
 }
 
+function canRotateItem(item: JigItem): boolean {
+  return item.shape !== 'circle' || item.notch !== 'none';
+}
+
+/** Turns a packed footprint into a pocket placement, shifted by (dx, dy). */
+function toPlacement(pk: Pocket, fx: number, fy: number, rotated: boolean, defaultDepth: number): Placement {
+  const { item } = pk;
+  const base = itemSize(item);
+  let ox = pk.ox, oy = pk.oy;
+  let notch = item.notch;
+  let outline = item.shape === 'custom' ? item.outline : undefined;
+  if (rotated) {
+    [ox, oy] = rotateCW([ox, oy]);
+    notch = NOTCH_CW[notch];
+    outline = outline?.map(rotateCW);
+  }
+  const itemRadius = item.shape === 'rounded' ? Math.min(item.cornerRadius, base.w / 2, base.d / 2) : 0;
+  return {
+    key: keyOf(item.id, pk.copy),
+    itemId: item.id,
+    copy: pk.copy,
+    shape: item.shape,
+    cx: fx + ox,
+    cy: fy + oy,
+    pocketW: rotated ? pk.pd : pk.pw,
+    pocketD: rotated ? pk.pw : pk.pd,
+    itemW: rotated ? base.d : base.w,
+    itemD: rotated ? base.w : base.d,
+    itemCornerRadius: itemRadius,
+    pocketCornerRadius: item.shape === 'rounded' ? itemRadius + pk.clearance : 0,
+    outline,
+    clearance: pk.clearance,
+    rotated,
+    height: item.height,
+    depth: Math.max(0.4, item.pocketDepth ?? defaultDepth),
+    notch,
+    notchRadius: notch === 'none' ? 0 : item.notchRadius,
+    stepWidth: item.tilt > 0 ? 0 : Math.max(0, item.stepWidth),
+    stepHeight: item.tilt > 0 ? 0 : Math.max(0, item.stepHeight),
+    tilt: Math.max(0, item.tilt),
+    tiltAxis: item.tiltAxis,
+  };
+}
+
+/** Footprint box of a placement (pocket plus notches). */
+function footprint(p: Placement) {
+  return pocketBox(p);
+}
+
 export function computeLayout(project: JigProject, profiles: Profiles): Layout {
   const { settings } = project;
   const laser = profiles.lasers.find((l) => l.id === settings.laserId) ?? profiles.lasers[0];
@@ -193,33 +270,86 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
 
   const maxWidth = Math.min(laser.bedWidth - 2 * laser.margin, printer.plateWidth - 2 * printer.margin);
   const maxDepth = Math.min(laser.bedDepth - 2 * laser.margin, printer.plateDepth - 2 * printer.margin);
-  const gap = Math.max(0, settings.wall);
+  const gap = Math.max(0.8, settings.wall);
+  const regionW = maxWidth - 2 * gap;
+  const regionH = maxDepth - 2 * gap;
   const grid = settings.mountHoles ? laser.mountGrid : undefined;
   if (settings.mountHoles && !grid) warnings.push(`${laser.name} has no screw hole grid set, so no mounting holes were added.`);
   const headR = settings.screwHeadDiameter / 2;
-  const regionW = maxWidth - 2 * gap;
-  const regionH = maxDepth - 2 * gap;
+
+  const pocketChamfer = Math.max(0, Math.min(settings.pocketChamfer, (gap - 0.8) / 2));
+  const cornerRadius = Math.max(0, Math.min(settings.cornerRadius, (gap * Math.SQRT2 - 0.8) / (Math.SQRT2 - 1)));
+  // Material to keep around screw counterbores: away from pockets and from the jig edge.
+  const holeWall = 1.2 + pocketChamfer;
 
   const pockets: Pocket[] = [];
   for (const item of project.items) {
+    if (item.shape === 'custom' && !(item.outline && item.outline.length >= 3)) continue;
     const clearance = itemClearance(item, filament.clearance);
-    const { w, d } = pocketSize(item, clearance);
-    for (let copy = 0; copy < Math.max(0, Math.floor(item.quantity)); copy++) pockets.push({ item, copy, w, d, clearance });
+    for (let copy = 0; copy < Math.max(0, Math.floor(item.quantity)); copy++) pockets.push(makePocket(item, copy, clearance));
   }
 
   let strategy: Layout['strategy'] = 'empty';
-  let result: PackResult = { spots: [], unplaced: [] };
+  let rel: Placement[] = [];
+  let unplaced: Pocket[] = [];
+  let groupBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 
-  if (pockets.length && regionW > 0 && regionH > 0) {
-    const sameSize = pockets.every((pk) => pk.item.shape === pockets[0].item.shape && Math.abs(pk.w - pockets[0].w) < EPS && Math.abs(pk.d - pockets[0].d) < EPS);
+  // Manual positions are in work-area coordinates.
+  const manual = project.manual;
+  let manualPlaced: Placement[] | null = null;
+
+  if (manual && pockets.length) {
+    strategy = 'manual';
+    manualPlaced = [];
+    const pending: Pocket[] = [];
+    for (const pk of pockets) {
+      const pos = manual.positions[keyOf(pk.item.id, pk.copy)];
+      if (!pos) {
+        pending.push(pk);
+        continue;
+      }
+      const pl = toPlacement(pk, 0, 0, pos.rotated, settings.pocketDepth);
+      // Stored position is the pocket centre; keep the footprint inside the bed.
+      const fp = footprint(pl);
+      const minCx = laser.margin + gap + (pl.cx - fp.minX);
+      const maxCx = laser.bedWidth - laser.margin - gap - (fp.maxX - pl.cx);
+      const minCy = laser.margin + gap + (pl.cy - fp.minY);
+      const maxCy = laser.bedDepth - laser.margin - gap - (fp.maxY - pl.cy);
+      const x = Math.min(Math.max(pos.x, minCx), Math.max(minCx, maxCx));
+      const y = Math.min(Math.max(pos.y, minCy), Math.max(minCy, maxCy));
+      manualPlaced.push({ ...pl, cx: x, cy: y });
+    }
+    // New pockets go into the first free spot.
+    for (const pk of pending) {
+      const spot = findFreeSpot(pk, manualPlaced, gap, laser.margin, laser.margin, laser.margin + maxWidth, laser.margin + maxDepth, settings.pocketDepth);
+      if (spot) manualPlaced.push(spot);
+      else unplaced.push(pk);
+    }
+    for (let i = 0; i < manualPlaced.length; i++)
+      for (let j = i + 1; j < manualPlaced.length; j++) {
+        const a = footprint(manualPlaced[i]), b = footprint(manualPlaced[j]);
+        if (a.minX < b.maxX + gap - 0.01 && b.minX < a.maxX + gap - 0.01 && a.minY < b.maxY + gap - 0.01 && b.minY < a.maxY + gap - 0.01) {
+          warnings.push('Some pockets are closer than the wall thickness. Drag them apart or press Auto-arrange.');
+          i = manualPlaced.length;
+          break;
+        }
+      }
+  } else if (pockets.length && regionW > 0 && regionH > 0) {
+    const firstItem = pockets[0].item;
+    const sameSize = pockets.every(
+      (pk) =>
+        pk.item.id === firstItem.id ||
+        (pk.item.shape === firstItem.shape && pk.item.shape !== 'custom' && Math.abs(pk.w - pockets[0].w) < EPS && Math.abs(pk.d - pockets[0].d) < EPS && Math.abs(pk.ox - pockets[0].ox) < EPS && Math.abs(pk.oy - pockets[0].oy) < EPS && pk.item.notch === firstItem.notch),
+    );
+    let result: PackResult;
     if (sameSize) {
-      const isCircle = pockets[0].item.shape === 'circle';
-      const grid = gridPack(pockets, regionW, regionH, gap, !isCircle);
+      const isPlainCircle = firstItem.shape === 'circle' && firstItem.notch === 'none';
+      const g = gridPack(pockets, regionW, regionH, gap, canRotateItem(firstItem));
       strategy = 'grid';
-      result = grid;
-      if (isCircle && grid.unplaced.length) {
+      result = g;
+      if (isPlainCircle && g.unplaced.length) {
         const hex = hexPack(pockets, regionW, regionH, gap);
-        if (hex.spots.length > grid.spots.length) {
+        if (hex.spots.length > g.spots.length) {
           strategy = 'hex';
           result = hex;
         }
@@ -228,32 +358,36 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
       strategy = 'mixed';
       result = mixedPack(pockets, regionW, regionH, gap);
     }
+    unplaced = result.unplaced;
+    rel = result.spots.map((s) => toPlacement(s.pocket, s.cx, s.cy, s.rotated, settings.pocketDepth));
   } else if (pockets.length) {
-    result = { spots: [], unplaced: pockets };
+    unplaced = pockets;
   }
 
-  // Bounds of the placed pockets inside the region.
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const s of result.spots) {
-    const w = s.rotated ? s.pocket.d : s.pocket.w;
-    const d = s.rotated ? s.pocket.w : s.pocket.d;
-    minX = Math.min(minX, s.cx - w / 2);
-    maxX = Math.max(maxX, s.cx + w / 2);
-    minY = Math.min(minY, s.cy - d / 2);
-    maxY = Math.max(maxY, s.cy + d / 2);
+  const working = manualPlaced ?? rel;
+  if (working.length) {
+    groupBounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const p of working) {
+      const b = footprint(p);
+      groupBounds.minX = Math.min(groupBounds.minX, b.minX);
+      groupBounds.minY = Math.min(groupBounds.minY, b.minY);
+      groupBounds.maxX = Math.max(groupBounds.maxX, b.maxX);
+      groupBounds.maxY = Math.max(groupBounds.maxY, b.maxY);
+    }
   }
-  const hasSpots = result.spots.length > 0;
-  const boundsW = hasSpots ? maxX - minX : 0;
-  const boundsH = hasSpots ? maxY - minY : 0;
-
+  const hasSpots = working.length > 0;
+  const boundsW = hasSpots ? groupBounds.maxX - groupBounds.minX : 0;
+  const boundsH = hasSpots ? groupBounds.maxY - groupBounds.minY : 0;
   // Pockets relative to the top-left of the pocket group.
-  const rel: Placement[] = result.spots.map((s) => toPlacement(s, -(hasSpots ? minX : 0), -(hasSpots ? minY : 0)));
+  const local = working.map((p) => ({ ...p, cx: p.cx - groupBounds.minX, cy: p.cy - groupBounds.minY }));
 
   let plateWidth: number, plateDepth: number, groupX: number, groupY: number;
   let offsetX = laser.margin;
   let offsetY = laser.margin;
   let mountHoles: MountHole[] = [];
-  if (settings.plateMode === 'max' || !hasSpots) {
+  const full = settings.plateMode === 'max' || !hasSpots;
+
+  if (full) {
     plateWidth = maxWidth;
     plateDepth = maxDepth;
     groupX = (maxWidth - boundsW) / 2;
@@ -264,91 +398,138 @@ export function computeLayout(project: JigProject, profiles: Profiles): Layout {
     groupX = gap;
     groupY = gap;
   }
+  if (manualPlaced && hasSpots) {
+    // The group stays where the user put it.
+    if (full) {
+      groupX = groupBounds.minX - offsetX;
+      groupY = groupBounds.minY - offsetY;
+    } else {
+      offsetX = groupBounds.minX - gap;
+      offsetY = groupBounds.minY - gap;
+    }
+    if (plateWidth > maxWidth + 0.01 || plateDepth > maxDepth + 0.01) warnings.push('The jig is bigger than the bed or print plate allows. Drag pockets closer together.');
+  }
+
   if (grid && hasSpots) {
     const fit = fitToGrid({
-      rel,
+      rel: local,
       boundsW,
       boundsH,
       gap,
       headR,
-      grid,
+      holeWall,
+      cornerRadius,
       originX: grid.originX + settings.gridShiftX,
       originY: grid.originY + settings.gridShiftY,
-      full: settings.plateMode === 'max',
+      pitch: grid.pitch,
+      full,
       bedLeft: laser.margin,
       bedTop: laser.margin,
       bedRight: laser.bedWidth - laser.margin,
       bedBottom: laser.bedDepth - laser.margin,
       maxWidth,
       maxDepth,
+      fixed: manualPlaced ? { x: groupBounds.minX, y: groupBounds.minY } : undefined,
     });
     if (fit) ({ offsetX, offsetY, plateWidth, plateDepth, groupX, groupY, holes: mountHoles } = fit);
   }
 
-  const placements: Placement[] = rel.map((p) => ({ ...p, cx: round(p.cx + groupX), cy: round(p.cy + groupY) }));
+  const placements: Placement[] = local.map((p) => ({ ...p, cx: round(p.cx + groupX), cy: round(p.cy + groupY) }));
+
+  // Heights.
+  const deepest = placements.reduce((m, p) => Math.max(m, p.depth), placements.length ? 0 : settings.pocketDepth);
+  const height = Math.max(0.6, settings.floorThickness) + deepest;
+  const shallowest = placements.reduce((m, p) => Math.min(m, p.depth), Infinity);
+  const edgeSize = settings.edgeStyle === 'none' ? 0 : Math.max(0, Math.min(settings.edgeSize, gap - pocketChamfer - 0.8, Number.isFinite(shallowest) ? shallowest - 0.4 : settings.edgeSize));
 
   const overflow: Record<string, number> = {};
-  for (const pk of result.unplaced) overflow[pk.item.id] = (overflow[pk.item.id] ?? 0) + 1;
+  for (const pk of unplaced) overflow[pk.item.id] = (overflow[pk.item.id] ?? 0) + 1;
 
   for (const item of project.items) {
+    if (item.shape === 'custom' && !(item.outline && item.outline.length >= 3)) {
+      warnings.push(`${item.name}: import an SVG or DXF outline to use a custom shape.`);
+      continue;
+    }
     const missing = overflow[item.id];
     if (missing) warnings.push(`${item.name}: ${missing} of ${item.quantity} do not fit on the jig.`);
-    if (settings.floorThickness + item.height > laser.maxHeight) {
-      warnings.push(`${item.name}: sits ${round(settings.floorThickness + item.height)} mm tall in the jig, over the ${laser.name} limit of ${laser.maxHeight} mm.`);
+    const depth = item.pocketDepth ?? settings.pocketDepth;
+    const top = height - depth + item.height;
+    if (top > laser.maxHeight) warnings.push(`${item.name}: its top would be ${round(top)} mm above the bed, over the ${laser.name} limit of ${laser.maxHeight} mm.`);
+    const sunk = depth - (item.stepWidth > 0 && item.tilt === 0 ? item.stepHeight : 0);
+    if (sunk > item.height + EPS && item.tilt === 0) warnings.push(`${item.name}: its top sits ${round(sunk - item.height)} mm below the jig surface. Make the pocket shallower if the laser needs to reach it.`);
+    if (item.tilt > 0) {
+      const p = placements.find((pl) => pl.itemId === item.id);
+      if (p) {
+        const span = p.tiltAxis === 'x' ? p.pocketW : p.pocketD;
+        const rise = Math.tan((item.tilt * Math.PI) / 180) * span + 0.4;
+        if (rise > depth - 1) warnings.push(`${item.name}: the tilted floor rises ${round(rise)} mm, so the pocket needs to be deeper than ${round(rise + 1)} mm.`);
+      }
     }
-    if (settings.pocketDepth > item.height + EPS) {
-      warnings.push(`${item.name}: pocket is deeper than the item (${item.height} mm), so its top sits below the jig surface.`);
-    }
+    if (item.stepWidth > 0 && item.tilt === 0 && item.stepHeight >= depth - 0.4) warnings.push(`${item.name}: the ledge is as tall as the pocket. Lower the ledge or deepen the pocket.`);
   }
-  if (settings.floorThickness + settings.pocketDepth > printer.maxHeight) {
+  if (height + (settings.labelText || settings.slotNumbers ? settings.textHeight : 0) > printer.maxHeight) {
     warnings.push(`Jig is taller than the ${printer.name} can print (${printer.maxHeight} mm).`);
   }
   if (regionW <= 0 || regionH <= 0) warnings.push('Walls are too thick for this bed.');
+  if (settings.edgeStyle !== 'none' && settings.edgeSize > edgeSize + 0.05) warnings.push(`Edge ${settings.edgeStyle} reduced to ${round(edgeSize)} mm to keep the walls solid.`);
 
   let screwLength: number | null = null;
   if (grid) {
-    if (mountHoles.length < 2) warnings.push(`Only ${mountHoles.length} screw hole${mountHoles.length === 1 ? '' : 's'} fit clear of the pockets. Try a wider wall or fewer items.`);
-    const seat = Math.min(settings.seatThickness, settings.floorThickness + settings.pocketDepth);
+    if (hasSpots && mountHoles.length < 2) warnings.push(`Only ${mountHoles.length} screw hole${mountHoles.length === 1 ? '' : 's'} fit clear of the pockets. Try a wider wall, fewer items, or drag pockets to make room.`);
+    const seat = Math.min(settings.seatThickness, height);
     screwLength = [6, 8, 10, 12, 16, 20, 25, 30].find((l) => l >= seat + 5) ?? 30;
   }
+
+  const label = settings.labelText.trim();
+  const textWarnings: string[] = [];
+  let texts = placeTexts(label, settings.labelSize, settings.slotNumbers, placements, mountHoles, headR, plateWidth, plateDepth, edgeSize, cornerRadius, pocketChamfer, textWarnings);
+  if (label && !full && !texts.some((t) => t.text === label)) {
+    // A jig sized to its items has no spare surface, so add a strip along the front for the label.
+    const strip = measureText(label, settings.labelSize).h + 2;
+    const bedBottom = Math.min(laser.bedDepth - laser.margin, laser.margin + maxDepth);
+    if (plateDepth + strip <= maxDepth + EPS && offsetY + plateDepth + strip <= bedBottom + EPS) {
+      plateDepth += strip;
+      textWarnings.length = 0;
+      texts = placeTexts(label, settings.labelSize, settings.slotNumbers, placements, mountHoles, headR, plateWidth, plateDepth, edgeSize, cornerRadius, pocketChamfer, textWarnings);
+    }
+  }
+  warnings.push(...textWarnings);
 
   return {
     offsetX: round(offsetX),
     offsetY: round(offsetY),
-    mountHoles,
-    screwLength,
     plateWidth: round(plateWidth),
     plateDepth: round(plateDepth),
+    height: round(height),
     maxWidth,
     maxDepth,
     placements,
     overflow,
     strategy,
+    mountHoles,
+    screwLength,
+    texts,
+    cornerRadius: Math.min(cornerRadius, plateWidth / 2, plateDepth / 2),
+    edgeSize,
+    pocketChamfer,
     warnings,
   };
 }
 
-function toPlacement(s: Spot, dx: number, dy: number): Placement {
-  const { item, clearance } = s.pocket;
-  const rot = s.rotated;
-  const baseItemW = item.shape === 'circle' ? item.diameter : item.width;
-  const baseItemD = item.shape === 'circle' ? item.diameter : item.depth;
-  const itemRadius = item.shape === 'rounded' ? Math.min(item.cornerRadius, baseItemW / 2, baseItemD / 2) : 0;
-  return {
-    itemId: item.id,
-    copy: s.pocket.copy,
-    shape: item.shape,
-    cx: s.cx + dx,
-    cy: s.cy + dy,
-    pocketW: rot ? s.pocket.d : s.pocket.w,
-    pocketD: rot ? s.pocket.w : s.pocket.d,
-    itemW: rot ? baseItemD : baseItemW,
-    itemD: rot ? baseItemW : baseItemD,
-    itemCornerRadius: itemRadius,
-    pocketCornerRadius: item.shape === 'rounded' ? itemRadius + clearance : 0,
-    rotated: rot,
-    height: item.height,
-  };
+/** First free spot for a pocket among already placed ones, scanning top-left to bottom-right. */
+function findFreeSpot(pk: Pocket, placed: Placement[], gap: number, L: number, T: number, R: number, B: number, depth: number): Placement | null {
+  const proto = toPlacement(pk, 0, 0, false, depth);
+  const fp = footprint(proto);
+  const boxes = placed.map(footprint);
+  for (let y = T + gap - fp.minY; y + fp.maxY <= B - gap + EPS; y += 2) {
+    for (let x = L + gap - fp.minX; x + fp.maxX <= R - gap + EPS; x += 2) {
+      const a = { minX: fp.minX + x, maxX: fp.maxX + x, minY: fp.minY + y, maxY: fp.maxY + y };
+      if (boxes.every((b) => a.maxX + gap <= b.minX + EPS || b.maxX + gap <= a.minX + EPS || a.maxY + gap <= b.minY + EPS || b.maxY + gap <= a.minY + EPS)) {
+        return { ...proto, cx: proto.cx + x, cy: proto.cy + y };
+      }
+    }
+  }
+  return null;
 }
 
 /** Smallest grid line at or after x. */
@@ -356,16 +537,6 @@ function nextLine(x: number, origin: number, pitch: number): number {
   return origin + Math.ceil((x - origin) / pitch - 1e-9) * pitch;
 }
 
-function distanceToPocket(x: number, y: number, p: Placement): number {
-  if (p.shape === 'circle') return Math.hypot(x - p.cx, y - p.cy) - p.pocketW / 2;
-  const dx = Math.max(Math.abs(x - p.cx) - p.pocketW / 2, 0);
-  const dy = Math.max(Math.abs(y - p.cy) - p.pocketD / 2, 0);
-  if (dx === 0 && dy === 0) return -1;
-  return Math.hypot(dx, dy);
-}
-
-/** Material kept between a counterbore and a pocket, and between a counterbore and the jig edge. */
-const HOLE_WALL = 1.2;
 const HOLE_EDGE = 1.5;
 
 export interface GridFitInput {
@@ -375,9 +546,11 @@ export interface GridFitInput {
   boundsH: number;
   gap: number;
   headR: number;
-  grid: MountGrid;
+  holeWall: number;
+  cornerRadius: number;
   originX: number;
   originY: number;
+  pitch: number;
   /** Full-size plate instead of fit to items. */
   full: boolean;
   bedLeft: number;
@@ -386,6 +559,8 @@ export interface GridFitInput {
   bedBottom: number;
   maxWidth: number;
   maxDepth: number;
+  /** Keep the pocket group at this work-area position instead of searching. */
+  fixed?: { x: number; y: number };
 }
 
 export interface GridFit {
@@ -405,34 +580,38 @@ export interface GridFit {
  * bed changes, and in "fit" mode the jig may grow a little to take a hole.
  */
 export function fitToGrid(o: GridFitInput): GridFit | null {
-  const { pitch } = o.grid;
+  const { pitch } = o;
   const keep = o.headR + HOLE_EDGE;
   const step = 1;
 
-  // Range of positions for the pocket group's top-left corner on the bed.
   const plateLeftMin = o.bedLeft;
   const plateRightMax = Math.min(o.bedRight, o.bedLeft + o.maxWidth);
   const plateTopMin = o.bedTop;
   const plateBottomMax = Math.min(o.bedBottom, o.bedTop + o.maxDepth);
-  const xLo = plateLeftMin + o.gap;
-  const xHi = plateRightMax - o.gap - o.boundsW;
-  const yLo = plateTopMin + o.gap;
-  const yHi = plateBottomMax - o.gap - o.boundsH;
-  if (xHi < xLo - EPS || yHi < yLo - EPS) return null;
 
-  // The grid repeats every pitch, so one pitch of travel covers every case away from the bed edges.
-  const xs: number[] = [];
-  for (let x = xLo; x <= Math.min(xHi, xLo + pitch) + EPS; x += step) xs.push(x);
-  if (xHi - xLo > EPS && xs[xs.length - 1] < xHi - EPS && xHi - xLo < pitch) xs.push(xHi);
-  const ys: number[] = [];
-  for (let y = yLo; y <= Math.min(yHi, yLo + pitch) + EPS; y += step) ys.push(y);
-  if (yHi - yLo > EPS && ys[ys.length - 1] < yHi - EPS && yHi - yLo < pitch) ys.push(yHi);
+  let xs: number[], ys: number[];
+  if (o.fixed) {
+    xs = [o.fixed.x];
+    ys = [o.fixed.y];
+  } else {
+    const xLo = plateLeftMin + o.gap;
+    const xHi = plateRightMax - o.gap - o.boundsW;
+    const yLo = plateTopMin + o.gap;
+    const yHi = plateBottomMax - o.gap - o.boundsH;
+    if (xHi < xLo - EPS || yHi < yLo - EPS) return null;
+    // The grid repeats every pitch, so one pitch of travel covers every case away from the bed edges.
+    xs = [];
+    for (let x = xLo; x <= Math.min(xHi, xLo + pitch) + EPS; x += step) xs.push(x);
+    if (xHi - xLo < pitch && xs[xs.length - 1] < xHi - EPS) xs.push(xHi);
+    ys = [];
+    for (let y = yLo; y <= Math.min(yHi, yLo + pitch) + EPS; y += step) ys.push(y);
+    if (yHi - yLo < pitch && ys[ys.length - 1] < yHi - EPS) ys.push(yHi);
+  }
 
   let best: (GridFit & { score: number }) | null = null;
 
   for (const bx of xs) {
     for (const by of ys) {
-      // Plate before any growth for holes.
       let L: number, T: number, R: number, B: number;
       if (o.full) {
         L = plateLeftMin;
@@ -447,14 +626,13 @@ export function fitToGrid(o: GridFitInput): GridFit | null {
       }
       const reach = o.full ? 0 : keep + 2;
 
-      // Bed holes that sit in solid material (or just outside the plate, which can grow to take them).
       const valid: Array<{ x: number; y: number }> = [];
       for (let hx = nextLine(L - reach + keep, o.originX, pitch); hx <= R + reach - keep + EPS; hx += pitch) {
         for (let hy = nextLine(T - reach + keep, o.originY, pitch); hy <= B + reach - keep + EPS; hy += pitch) {
-          if (o.full && (hx < L + keep - EPS || hx > R - keep + EPS || hy < T + keep - EPS || hy > B - keep + EPS)) continue;
+          if (o.full && !insideRoundedRect(hx, hy, L, T, R, B, o.cornerRadius, keep)) continue;
           let clear = true;
           for (const p of o.rel) {
-            if (distanceToPocket(hx - bx, hy - by, p) < o.headR + HOLE_WALL) {
+            if (distanceToPocket(hx - bx, hy - by, p) < o.headR + o.holeWall) {
               clear = false;
               break;
             }
@@ -463,7 +641,6 @@ export function fitToGrid(o: GridFitInput): GridFit | null {
         }
       }
 
-      // One hole per corner, nearest first, as long as the grown plate still fits.
       const chosen: Array<{ x: number; y: number }> = [];
       let gL = L, gT = T, gR = R, gB = B;
       for (const [cx, cy] of [[L, T], [R, T], [R, B], [L, B]]) {
@@ -473,6 +650,8 @@ export function fitToGrid(o: GridFitInput): GridFit | null {
           const nT = Math.min(gT, h.y - keep), nB = Math.max(gB, h.y + keep);
           if (nL < plateLeftMin - EPS || nT < plateTopMin - EPS || nR > plateRightMax + EPS || nB > plateBottomMax + EPS) continue;
           if (nR - nL > o.maxWidth + EPS || nB - nT > o.maxDepth + EPS) continue;
+          if (!insideRoundedRect(h.x, h.y, nL, nT, nR, nB, o.cornerRadius, keep - 1e-6)) continue;
+          if (chosen.some((c) => !insideRoundedRect(c.x, c.y, nL, nT, nR, nB, o.cornerRadius, keep - 1e-6))) continue;
           chosen.push(h);
           gL = nL; gR = nR; gT = nT; gB = nB;
           break;
@@ -498,21 +677,142 @@ export function fitToGrid(o: GridFitInput): GridFit | null {
     }
   }
   if (!best) return null;
-  const { score: _score, ...fit } = best;
-  void _score;
-  return { ...fit, offsetX: round(fit.offsetX), offsetY: round(fit.offsetY), plateWidth: round(fit.plateWidth), plateDepth: round(fit.plateDepth) };
+  return {
+    offsetX: round(best.offsetX),
+    offsetY: round(best.offsetY),
+    plateWidth: round(best.plateWidth),
+    plateDepth: round(best.plateDepth),
+    groupX: best.groupX + (best.offsetX - round(best.offsetX)),
+    groupY: best.groupY + (best.offsetY - round(best.offsetY)),
+    holes: best.holes,
+  };
+}
+
+type Box = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** Places the label and slot numbers on free parts of the top surface. */
+function placeTexts(
+  label: string,
+  labelSize: number,
+  slotNumbers: boolean,
+  placements: Placement[],
+  holes: MountHole[],
+  headR: number,
+  W: number,
+  D: number,
+  edgeSize: number,
+  cornerRadius: number,
+  pocketChamfer: number,
+  warnings: string[],
+): TextMark[] {
+  const pad = 0.8 + pocketChamfer;
+  const obstacles: Box[] = placements.map((p) => {
+    const b = footprint(p);
+    return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+  });
+  for (const h of holes) obstacles.push({ minX: h.x - headR - 0.8, minY: h.y - headR - 0.8, maxX: h.x + headR + 0.8, maxY: h.y + headR + 0.8 });
+  const inset = edgeSize + 1;
+  const fits = (b: Box) =>
+    b.minX >= inset && b.minY >= inset && b.maxX <= W - inset && b.maxY <= D - inset &&
+    [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].every(([x, y]) => insideRoundedRect(x, y, 0, 0, W, D, cornerRadius, inset - 1e-6)) &&
+    obstacles.every((o) => b.maxX <= o.minX || o.maxX <= b.minX || b.maxY <= o.minY || o.maxY <= b.minY);
+
+  const marks: TextMark[] = [];
+
+  if (slotNumbers && placements.length) {
+    const size = 4;
+    const order = [...placements].sort((a, b) => (Math.abs(a.cy - b.cy) > 5 ? a.cy - b.cy : a.cx - b.cx));
+    let missed = 0;
+    order.forEach((p, i) => {
+      const text = String(i + 1);
+      const m = measureText(text, size);
+      const fp = footprint(p);
+      const g = pad + 0.4;
+      const candidates: Pt[] = [
+        [fp.minX - g - m.w, fp.minY],
+        [fp.maxX + g, fp.minY],
+        [fp.minX, fp.minY - g - m.h],
+        [fp.minX, fp.maxY + g],
+        [fp.minX - g - m.w, fp.maxY - m.h],
+        [fp.maxX + g, fp.maxY - m.h],
+        [p.cx - m.w / 2, fp.minY - g - m.h],
+        [p.cx - m.w / 2, fp.maxY + g],
+      ];
+      // Round pockets leave room at the corners of their box.
+      if (p.shape === 'circle') {
+        const r = p.pocketW / 2 + pad;
+        const d = r * Math.SQRT1_2;
+        candidates.unshift([p.cx - d - m.w, p.cy - d - m.h], [p.cx + d, p.cy - d - m.h], [p.cx - d - m.w, p.cy + d], [p.cx + d, p.cy + d]);
+      }
+      const hit = candidates.find(([x, y]) => {
+        const b = { minX: x, minY: y, maxX: x + m.w, maxY: y + m.h };
+        if (p.shape === 'circle') {
+          // Exact check against this circle and its notches rather than their box.
+          const circles: Array<[number, number, number]> = [[p.cx, p.cy, p.pocketW / 2], ...notchCentres(p).map(([x, y]) => [x, y, p.notchRadius] as [number, number, number])];
+          for (const [ccx, ccy, r] of circles) {
+            const nx = Math.min(Math.max(ccx, b.minX), b.maxX), ny = Math.min(Math.max(ccy, b.minY), b.maxY);
+            if (Math.hypot(nx - ccx, ny - ccy) < r + pad) return false;
+          }
+          const others = obstacles.filter((_, k) => placements[k] !== p);
+          return b.minX >= inset && b.minY >= inset && b.maxX <= W - inset && b.maxY <= D - inset && others.every((o) => b.maxX <= o.minX || o.maxX <= b.minX || b.maxY <= o.minY || o.maxY <= b.minY);
+        }
+        return fits(b);
+      });
+      if (hit) {
+        marks.push({ text, x: round(hit[0]), y: round(hit[1]), size });
+        obstacles.push({ minX: hit[0] - 2, minY: hit[1] - 1.5, maxX: hit[0] + m.w + 2, maxY: hit[1] + m.h + 1.5 });
+      } else missed++;
+    });
+    if (missed) warnings.push(`${missed} slot number${missed === 1 ? '' : 's'} had no room next to the pocket.`);
+  }
+
+  if (label) {
+    let placed = false;
+    for (let size = labelSize; size >= 3 && !placed; size -= 1) {
+      const m = measureText(label, size);
+      // Try the front edge first, centred, then anywhere.
+      const rows: number[] = [];
+      for (let y = D - inset - m.h; y >= inset - EPS; y -= 1) rows.push(y);
+      for (const y of rows) {
+        const xs: number[] = [];
+        const mid = (W - m.w) / 2;
+        for (let dx = 0; dx <= W; dx += 1) {
+          xs.push(mid + dx);
+          if (dx) xs.push(mid - dx);
+        }
+        const x = xs.find((xx) => fits({ minX: xx, minY: y, maxX: xx + m.w, maxY: y + m.h }));
+        if (x !== undefined) {
+          marks.push({ text: label, x: round(x), y: round(y), size });
+          placed = true;
+          if (size < labelSize) warnings.push(`Label shrunk to ${size} mm to fit.`);
+          break;
+        }
+      }
+    }
+    if (!placed) warnings.push('No room for the label on the jig surface. Try "Full size" or a wider wall.');
+  }
+  return marks;
 }
 
 /** Most copies of one item that fit alongside the other items. */
 export function maxQuantity(project: JigProject, profiles: Profiles, itemId: string, limit = 400): number {
   const trial: JigProject = {
     ...project,
+    manual: null,
+    settings: { ...project.settings, labelText: '', slotNumbers: false, mountHoles: false },
     items: project.items.map((it) => (it.id === itemId ? { ...it, quantity: limit } : it)),
   };
   const layout = computeLayout(trial, profiles);
   return layout.placements.filter((p) => p.itemId === itemId).length;
 }
 
+/** Bounding size of a custom outline. */
+export function outlineSize(pts: Pt[]): { w: number; d: number } {
+  const b = bounds(pts);
+  return { w: b.maxX - b.minX, d: b.maxY - b.minY };
+}
+
 function round(v: number): number {
   return Math.round(v * 1000) / 1000;
 }
+

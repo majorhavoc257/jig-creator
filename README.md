@@ -2,17 +2,18 @@
 
 A self-hosted web app for designing 3D-printed holding jigs for laser engravers. Pick your laser (for example the xTool F1 Ultra) and your 3D printer (for example the Bambu Lab P2S), add the items you engrave with sliders, and the app packs a pocket for each one onto a jig that fits both machines. You see it live in 3D, then export an STL to print and an SVG placement template for your laser software.
 
-## Features (phase 1)
+## Features
 
-- Laser profiles: xTool F1 Ultra (220 x 220 mm) and xTool F1 (115 x 115 mm).
-- Printer profiles: Bambu Lab P2S (256 x 256 x 256 mm) and a generic 220 mm printer. The jig is limited to whichever is smaller, the laser work area or the print plate.
-- Filament profiles with default clearance: PLA 0.3 mm, PETG 0.4 mm. Each item can override it.
-- Items: circle, rectangle or rounded rectangle, with sliders for size, height, quantity and clearance. Presets for tins, tumbler lids, slate coasters, metal cards and phone cases (approximate sizes, measure yours).
+- Laser profiles: xTool F1 Ultra (220 x 220 mm) and xTool F1 (115 x 115 mm). Printer profiles: Bambu Lab P2S (256 x 256 x 256 mm) and a generic 220 mm printer. The jig is limited to whichever is smaller. Filament profiles set the default clearance (PLA 0.3 mm, PETG 0.4 mm). All of these can be added and edited in the app (Machine → Edit machines), including the bed's screw hole grid.
+- Items: circle, rectangle, rounded rectangle, or a custom shape imported from an SVG or DXF file (closed polylines, circles, ellipses, splines). Presets for tins, tumbler lids, slate coasters, metal cards and phone cases (approximate sizes, measure yours).
+- Per-item pocket options: own pocket depth, clearance, finger notches (left, right, front, back or both sides), a ledge for lids that rest on a rim, and a tilted floor to level curved items.
 - Auto-layout: compact grid for identical items, hex packing for circles when it fits more, MaxRects packing for mixed items with rotation. "Fill the jig" works out the most copies that fit.
-- Live 3D view with the laser work area, its margin, and the printer limit. 3D and top views.
-- Exports: STL of the jig (floor plus pocketed walls, Z up), a test-fit ring for one pocket, a placement SVG in millimetres sized to the laser work area, and the project as JSON.
-- Screw-down mounting: for lasers with a tapped bed (the F1 Ultra has M4 holes on 35 mm centres), the app slides the packed items over the bed hole grid to find where up to four screw holes land in solid material, often in the gaps between round items, and cuts counterbored M4 holes there. Packing density is unchanged; in "Fit to items" mode the jig may grow a few millimetres to take a corner hole. A suggested screw length is shown. "Hole grid SVG" exports the bed's hole pattern so you can frame or engrave it on paper and check it lines up; use Grid shift X/Y to correct it.
-- Saved jigs on the server, under `/data`.
+- Move pockets by hand: drag pockets in the 3D or top view, double-click to turn one 90 degrees. Positions stay put until you press Auto-arrange.
+- Finish: rounded jig corners, a chamfered or rounded top edge, a lead-in chamfer on every pocket, raised label text and slot numbers, and optional floor cut-outs under pockets to save filament.
+- Screw-down mounting: for lasers with a tapped bed (the F1 Ultra has M4 holes on 35 mm centres), the app slides the packed items over the bed hole grid to find where up to four screw holes land in solid material and cuts counterbored holes there. "Hole grid SVG" exports the bed's hole pattern so you can check it on paper; use Grid shift X/Y to correct it.
+- Exports: 3MF (named, centred on the printer plate, with print notes) for Bambu Studio, STL, a test-fit ring for one pocket, a placement SVG in millimetres for xTool Creative Space, and the project as JSON.
+- Library on the server under `/data`: saved jigs, templates to start new jigs from, duplicate, and import of project files.
+- Light and dark themes (or follow the system), with animated panels and views.
 
 ## Run on Unraid
 
@@ -64,8 +65,6 @@ npm start       # serve dist/ and the API on :8080
 
 ## Roadmap
 
-1. Core jig (this release).
-2. Alignment tabs, 3MF export, editing machine profiles in the UI.
-3. Conveyor mode for the F1 Ultra (220 x 550 mm).
-4. Drag to fine-tune, finger notches, raised slot numbers, per-item pocket depth.
-5. Custom outlines from SVG or DXF, tiling for jigs bigger than the print plate.
+- Conveyor mode for the F1 Ultra (220 x 550 mm).
+- Tiling for jigs bigger than the print plate, with alignment tabs.
+- Pinning individual screw holes.
