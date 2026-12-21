@@ -24,6 +24,18 @@ export interface JigBuildOptions {
 
 const toV2 = (pts: Pt[]) => pts.map(([x, y]) => new THREE.Vector2(x, -y));
 
+/**
+ * ExtrudeGeometry only fixes hole winding when it has to flip the outline, so
+ * wind the outline counter-clockwise and holes clockwise ourselves; otherwise
+ * hole walls face the wrong way and vanish from inside the pocket.
+ */
+function wound(pts: Pt[], clockwise: boolean): THREE.Vector2[] {
+  const v = toV2(pts);
+  return THREE.ShapeUtils.isClockWise(v) === clockwise ? v : v.reverse();
+}
+const outlineShape = (pts: Pt[]) => new THREE.Shape(wound(pts, false));
+const holePath = (pts: Pt[]) => new THREE.Path(wound(pts, true));
+
 function extrude(shape: THREE.Shape, depth: number, z0: number): THREE.BufferGeometry {
   const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 12 });
   geo.rotateX(-Math.PI / 2);
@@ -163,7 +175,7 @@ export function buildJigGeometry(layout: Layout, o: JigBuildOptions): THREE.Buff
   for (let i = 0; i < levels.length - 1; i++) {
     const z0 = levels[i], z1 = levels[i + 1];
     if (z1 - z0 < 1e-4) continue;
-    const shape = new THREE.Shape(toV2(outline));
+    const shape = outlineShape(outline);
     layout.placements.forEach((p, k) => {
       const bottom = H - p.depth;
       const stepTop = bottom + (p.stepWidth > 0 ? p.stepHeight : 0);
@@ -171,9 +183,9 @@ export function buildJigGeometry(layout: Layout, o: JigBuildOptions): THREE.Buff
       if (z0 >= stepTop - 1e-6) ring = pocketRings[k];
       else if (z0 >= bottom - 1e-6) ring = stepRings[k] ?? pocketRings[k];
       else if (cutRings[k].length) ring = cutRings[k];
-      if (ring && ring.length >= 3) shape.holes.push(new THREE.Path(toV2(ring)));
+      if (ring && ring.length >= 3) shape.holes.push(holePath(ring));
     });
-    for (const h of holes) shape.holes.push(new THREE.Path(toV2(circlePts(h.x, h.y, z0 >= seat - 1e-6 ? headR : shankR, 40))));
+    for (const h of holes) shape.holes.push(holePath(circlePts(h.x, h.y, z0 >= seat - 1e-6 ? headR : shankR, 40)));
     solids.push(extrude(shape, z1 - z0, z0));
   }
 
@@ -229,7 +241,7 @@ export function restHeight(layout: Layout, p: Placement): number {
 
 /** Item shape as an extruded solid sitting in its pocket, for the 3D view. */
 export function buildItemGeometry(layout: Layout, p: Placement): THREE.BufferGeometry {
-  const shape = new THREE.Shape(toV2(clean(itemPolygon(p))));
+  const shape = outlineShape(clean(itemPolygon(p)));
   const geo = extrude(shape, Math.max(0.3, p.height), 0);
   if (p.tilt > 0) {
     // Tip the item to follow the pocket floor, about its own centre.
@@ -248,8 +260,8 @@ export function buildTestRing(p: Placement, height = 4, ringWall = 3): THREE.Buf
   const local: Placement = { ...p, cx: 0, cy: 0, notch: 'none' };
   const inner = clean(basePocket(local));
   const outer = clean(basePocket(local, ringWall));
-  const shape = new THREE.Shape(toV2(outer));
-  shape.holes.push(new THREE.Path(toV2(inner)));
+  const shape = outlineShape(outer);
+  shape.holes.push(holePath(inner));
   return extrude(shape, height, 0);
 }
 

@@ -98,3 +98,39 @@ describe('finishing and extras', () => {
     expect((model.match(/<triangle /g) ?? []).length).toBeGreaterThan(100);
   });
 });
+
+describe('pocket walls', () => {
+  it('face into every pocket so they show from inside', async () => {
+    const THREE = await import('three');
+    const { buildJigGeometry } = await import('./geometry');
+    for (const floorCutouts of [false, true]) {
+      const p = defaultProject();
+      p.items = [itemFromPreset(PRESETS[0], 4)];
+      p.settings.floorCutouts = floorCutouts;
+      p.settings.mountHoles = true;
+      const layout = computeLayout(p, DEFAULT_PROFILES);
+      let wrong = 0, checked = 0;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      for (const g of buildJigGeometry(layout, buildOptionsFrom(p.settings))) {
+        const pos = g.getAttribute('position');
+        for (let t = 0; t + 2 < pos.count; t += 3) {
+          a.fromBufferAttribute(pos, t);
+          b.fromBufferAttribute(pos, t + 1);
+          c.fromBufferAttribute(pos, t + 2);
+          const n = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+          if (Math.abs(n.y) > 0.5) continue; // floors and tops
+          // Three.js frame: jig x -> x, jig y -> z.
+          const mx = (a.x + b.x + c.x) / 3, mz = (a.z + b.z + c.z) / 3;
+          for (const pl of layout.placements) {
+            const d = Math.hypot(mx - pl.cx, mz - pl.cy);
+            if (d > pl.pocketW / 2 + 0.05 || d < 20) continue;
+            checked++;
+            if (n.x * (pl.cx - mx) + n.z * (pl.cy - mz) <= 0) wrong++;
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(100);
+      expect(wrong).toBe(0);
+    }
+  });
+});
