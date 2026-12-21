@@ -10,6 +10,19 @@ export interface LaserProfile {
   maxHeight: number;
   /** Keep-out margin from the edge of the work area. */
   margin: number;
+  /** Tapped holes in the bed for screwing jigs down, if the machine has them. */
+  mountGrid?: MountGrid;
+  notes?: string;
+}
+
+export interface MountGrid {
+  /** Distance between neighbouring holes. */
+  pitch: number;
+  /** Position of any one hole, in work-area coordinates (origin top-left). */
+  originX: number;
+  originY: number;
+  /** Thread size, for display, e.g. "M4". */
+  thread: string;
   notes?: string;
 }
 
@@ -69,6 +82,17 @@ export interface JigSettings {
   wall: number;
   /** 'fit' shrinks the jig around the items, 'max' uses the largest size that fits both machines. */
   plateMode: 'fit' | 'max';
+  /** Add counterbored screw holes that line up with the laser bed's tapped holes. */
+  mountHoles: boolean;
+  /** Fine adjustment of the bed's hole grid, added to the profile's origin. */
+  gridShiftX: number;
+  gridShiftY: number;
+  /** Clearance hole for the screw shank (4.5 for M4). */
+  screwHoleDiameter: number;
+  /** Counterbore for the screw head. */
+  screwHeadDiameter: number;
+  /** Material left under the screw head. */
+  seatThickness: number;
 }
 
 export interface JigProject {
@@ -98,7 +122,16 @@ export interface Placement {
   height: number;
 }
 
+export interface MountHole {
+  /** Centre in jig coordinates. */
+  x: number;
+  y: number;
+}
+
 export interface Layout {
+  /** Top-left corner of the jig on the laser work area. */
+  offsetX: number;
+  offsetY: number;
   plateWidth: number;
   plateDepth: number;
   /** Largest jig footprint allowed by the laser bed and the print plate. */
@@ -108,5 +141,8 @@ export interface Layout {
   /** itemId -> copies that did not fit. */
   overflow: Record<string, number>;
   strategy: 'grid' | 'hex' | 'mixed' | 'empty';
+  mountHoles: MountHole[];
+  /** Suggested screw length for the mount holes, if any. */
+  screwLength: number | null;
   warnings: string[];
 }

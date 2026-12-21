@@ -55,25 +55,52 @@ function rectShape(w: number, d: number): THREE.Shape {
 }
 
 function extrude(shape: THREE.Shape, depth: number, z0: number): THREE.BufferGeometry {
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 24 });
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 32 });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, z0, 0);
   return geo;
 }
 
-export interface JigGeometry {
-  floor: THREE.BufferGeometry;
-  walls: THREE.BufferGeometry | null;
+export interface JigBuildOptions {
+  floorThickness: number;
+  pocketDepth: number;
+  screwHoleDiameter: number;
+  screwHeadDiameter: number;
+  seatThickness: number;
 }
 
-/** Solid floor plus a pocketed wall layer on top. */
-export function buildJigGeometry(layout: Layout, floorThickness: number, pocketDepth: number): JigGeometry {
-  const floor = extrude(rectShape(layout.plateWidth, layout.plateDepth), Math.max(0.2, floorThickness), 0);
-  if (pocketDepth <= 0) return { floor, walls: null };
-  const top = rectShape(layout.plateWidth, layout.plateDepth);
-  for (const p of layout.placements) top.holes.push(new THREE.Path(pocketPath(p)));
-  const walls = extrude(top, pocketDepth, Math.max(0.2, floorThickness));
-  return { floor, walls };
+function circlePath(x: number, y: number, r: number): THREE.Path {
+  const path = new THREE.Path();
+  path.absarc(x, -y, r, 0, Math.PI * 2, false);
+  return path;
+}
+
+/**
+ * The jig as stacked slabs. Each slab is the plate outline extruded between two
+ * heights, with pockets cut above the floor, screw clearance holes below the
+ * seat and counterbores above it.
+ */
+export function buildJigGeometry(layout: Layout, o: JigBuildOptions): THREE.BufferGeometry[] {
+  const floor = Math.max(0.2, o.floorThickness);
+  const top = floor + Math.max(0, o.pocketDepth);
+  const holes = layout.mountHoles;
+  const seat = Math.min(Math.max(0.6, o.seatThickness), top);
+  const cuts = new Set([0, floor, top]);
+  if (holes.length && seat < top) cuts.add(seat);
+  const levels = [...cuts].sort((a, b) => a - b);
+
+  const slabs: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < levels.length - 1; i++) {
+    const z0 = levels[i];
+    const z1 = levels[i + 1];
+    if (z1 - z0 < 1e-6) continue;
+    const shape = rectShape(layout.plateWidth, layout.plateDepth);
+    if (z0 >= floor - 1e-6) for (const p of layout.placements) shape.holes.push(new THREE.Path(pocketPath(p)));
+    const r = z0 >= seat - 1e-6 ? o.screwHeadDiameter / 2 : o.screwHoleDiameter / 2;
+    for (const h of holes) shape.holes.push(circlePath(h.x, h.y, r));
+    slabs.push(extrude(shape, z1 - z0, z0));
+  }
+  return slabs;
 }
 
 /** A small open ring around one pocket, printed to check the fit before a full jig. */

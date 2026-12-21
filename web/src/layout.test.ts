@@ -103,3 +103,51 @@ describe('computeLayout', () => {
     expect(computeLayout(p, profiles).plateWidth).toBe(109);
   });
 });
+
+describe('screw mounting', () => {
+  function mounted(qty: number, plateMode: 'fit' | 'max' = 'fit') {
+    const p = project([itemFromPreset(PRESETS[0], qty)], plateMode);
+    p.settings.mountHoles = true;
+    return { p, layout: computeLayout(p, profiles) };
+  }
+
+  it('puts four holes on the F1 Ultra grid, clear of the pockets', () => {
+    const { p, layout } = mounted(4);
+    const grid = profiles.lasers[0].mountGrid!;
+    expect(layout.mountHoles).toHaveLength(4);
+    for (const h of layout.mountHoles) {
+      const bx = layout.offsetX + h.x;
+      const by = layout.offsetY + h.y;
+      expect(Math.abs(((bx - grid.originX) / grid.pitch) % 1)).toBeLessThan(1e-6);
+      expect(Math.abs(((by - grid.originY) / grid.pitch) % 1)).toBeLessThan(1e-6);
+      for (const pl of layout.placements) {
+        expect(Math.hypot(h.x - pl.cx, h.y - pl.cy) - pl.pocketW / 2).toBeGreaterThanOrEqual(p.settings.screwHeadDiameter / 2);
+      }
+      expect(h.x).toBeGreaterThan(p.settings.screwHeadDiameter / 2);
+      expect(h.y).toBeGreaterThan(p.settings.screwHeadDiameter / 2);
+    }
+    expect(layout.offsetX + layout.plateWidth).toBeLessThanOrEqual(220 - 5 + 1e-6);
+    expect(layout.screwLength).toBe(8);
+    expect(layout.warnings).toHaveLength(0);
+  });
+
+  it('follows the grid shift', () => {
+    const a = mounted(4).layout;
+    const { p } = mounted(4);
+    p.settings.gridShiftX = 3;
+    const b = computeLayout(p, profiles);
+    expect(b.offsetX - a.offsetX).toBeCloseTo(3);
+  });
+
+  it('adds no holes when the laser has no grid', () => {
+    const { p } = mounted(1);
+    p.settings.laserId = 'xtool-f1';
+    const layout = computeLayout(p, profiles);
+    expect(layout.mountHoles).toHaveLength(0);
+    expect(layout.warnings.some((w) => w.includes('no screw hole grid'))).toBe(true);
+  });
+
+  it('finds holes in a full-size jig', () => {
+    expect(mounted(2, 'max').layout.mountHoles.length).toBeGreaterThanOrEqual(2);
+  });
+});

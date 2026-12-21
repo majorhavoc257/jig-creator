@@ -25,7 +25,7 @@ describe('exports', () => {
   const layout = computeLayout(project, DEFAULT_PROFILES);
 
   it('writes a Z-up STL the size of the jig', () => {
-    const { count, size, min } = stlBounds(jigStl(layout, 2, 5));
+    const { count, size, min } = stlBounds(jigStl(layout, { floorThickness: 2, pocketDepth: 5, screwHoleDiameter: 4.5, screwHeadDiameter: 8.5, seatThickness: 3 }));
     expect(count).toBeGreaterThan(100);
     expect(size[0]).toBeCloseTo(layout.plateWidth, 2);
     expect(size[1]).toBeCloseTo(layout.plateDepth, 2);
@@ -37,5 +37,20 @@ describe('exports', () => {
     const svg = placementSvg(layout, DEFAULT_PROFILES.lasers[0], project.items);
     expect(svg).toContain('width="220mm"');
     expect(svg.match(/<circle /g)).toHaveLength(4);
+  });
+});
+
+describe('mounted jig STL', () => {
+  it('keeps the same outer size with screw holes cut', () => {
+    const p = defaultProject();
+    p.items = [itemFromPreset(PRESETS[0], 4)];
+    p.settings.mountHoles = true;
+    const layout = computeLayout(p, DEFAULT_PROFILES);
+    const opts = { floorThickness: 2, pocketDepth: 5, screwHoleDiameter: 4.5, screwHeadDiameter: 8.5, seatThickness: 3 };
+    const { size, count } = stlBounds(jigStl(layout, opts));
+    expect(size[0]).toBeCloseTo(layout.plateWidth, 2);
+    expect(size[1]).toBeCloseTo(layout.plateDepth, 2);
+    expect(size[2]).toBeCloseTo(7, 2);
+    expect(count).toBeGreaterThan(stlBounds(jigStl({ ...layout, mountHoles: [] }, opts)).count);
   });
 });

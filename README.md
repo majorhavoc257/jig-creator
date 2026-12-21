@@ -11,6 +11,7 @@ A self-hosted web app for designing 3D-printed holding jigs for laser engravers.
 - Auto-layout: compact grid for identical items, hex packing for circles when it fits more, MaxRects packing for mixed items with rotation. "Fill the jig" works out the most copies that fit.
 - Live 3D view with the laser work area, its margin, and the printer limit. 3D and top views.
 - Exports: STL of the jig (floor plus pocketed walls, Z up), a test-fit ring for one pocket, a placement SVG in millimetres sized to the laser work area, and the project as JSON.
+- Screw-down mounting: for lasers with a tapped bed (the F1 Ultra has M4 holes on 35 mm centres), the jig moves and grows so a row of bed holes runs through its outer walls, and gets counterbored M4 holes clear of the pockets. A suggested screw length is shown. "Hole grid SVG" exports the bed's hole pattern so you can frame or engrave it on paper and check it lines up; use Grid shift X/Y to correct it.
 - Saved jigs on the server, under `/data`.
 
 ## Run on Unraid
@@ -48,7 +49,7 @@ Saved jigs live in `/data/projects`, and edited machine profiles in `/data/profi
 
 1. Print the test-fit ring for an item first and check the fit. Adjust the clearance slider if it is too tight or loose.
 2. Export the STL and print it flat on the plate.
-3. Push the jig into the top-left corner of the laser's work area, inset by the laser margin (5 mm on the F1 Ultra).
+3. With screw holes on, screw the jig to the bed through its counterbores. Without them, push the jig into the top-left corner of the work area, inset by the laser margin (5 mm on the F1 Ultra). The status bar shows where the jig sits on the bed.
 4. Import the placement SVG into xTool Creative Space. It is the size of the work area, with item outlines (blue) and centre marks (red). Line your artwork up with each outline, then delete the outlines and marks before engraving.
 
 ## Develop

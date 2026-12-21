@@ -3,7 +3,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { buildJigGeometry, itemPath } from './geometry';
+import { buildJigGeometry, itemPath, type JigBuildOptions } from './geometry';
 import type { JigItem, Layout, LaserProfile, PrinterProfile } from './types';
 
 export type ViewMode = '3d' | 'top';
@@ -13,8 +13,9 @@ interface Props {
   laser: LaserProfile;
   printer: PrinterProfile;
   items: JigItem[];
-  floorThickness: number;
-  pocketDepth: number;
+  build: JigBuildOptions;
+  /** Shift applied to the laser's screw hole grid. */
+  gridShift: [number, number];
   showItems: boolean;
   view: ViewMode;
 }
@@ -40,27 +41,44 @@ function CameraRig({ view, size }: { view: ViewMode; size: number }) {
   return null;
 }
 
-function JigMesh({ layout, floorThickness, pocketDepth }: Pick<Props, 'layout' | 'floorThickness' | 'pocketDepth'>) {
-  const geo = useMemo(() => buildJigGeometry(layout, floorThickness, pocketDepth), [layout, floorThickness, pocketDepth]);
-  useEffect(() => () => {
-    geo.floor.dispose();
-    geo.walls?.dispose();
-  }, [geo]);
+function JigMesh({ layout, build }: Pick<Props, 'layout' | 'build'>) {
+  const slabs = useMemo(() => buildJigGeometry(layout, build), [layout, build]);
+  useEffect(() => () => slabs.forEach((g) => g.dispose()), [slabs]);
   return (
     <group>
-      <mesh geometry={geo.floor} castShadow receiveShadow>
-        <meshStandardMaterial color="#d9dde3" roughness={0.75} />
-      </mesh>
-      {geo.walls && (
-        <mesh geometry={geo.walls} castShadow receiveShadow>
-          <meshStandardMaterial color="#eef1f5" roughness={0.7} />
+      {slabs.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow receiveShadow>
+          <meshStandardMaterial color="#e6e9ee" roughness={0.72} />
         </mesh>
-      )}
+      ))}
     </group>
   );
 }
 
-function Items({ layout, items, floorThickness }: Pick<Props, 'layout' | 'items' | 'floorThickness'>) {
+/** Tapped holes in the laser bed. */
+function BedHoles({ laser, shift }: { laser: LaserProfile; shift: [number, number] }) {
+  const g = laser.mountGrid;
+  const points = useMemo(() => {
+    if (!g) return [];
+    const ox = g.originX + shift[0], oy = g.originY + shift[1];
+    const first = (o: number) => o - Math.floor(o / g.pitch) * g.pitch;
+    const pts: Array<[number, number]> = [];
+    for (let x = first(ox); x <= laser.bedWidth + 1e-6; x += g.pitch) for (let y = first(oy); y <= laser.bedDepth + 1e-6; y += g.pitch) pts.push([x, y]);
+    return pts;
+  }, [g, shift, laser.bedWidth, laser.bedDepth]);
+  return (
+    <group>
+      {points.map(([x, y]) => (
+        <mesh key={`${x}-${y}`} position={[x, 0.04, y]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[2, 24]} />
+          <meshBasicMaterial color="#0b0e13" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Items({ layout, items, floorThickness }: Pick<Props, 'layout' | 'items'> & { floorThickness: number }) {
   const colours = useMemo(() => new Map(items.map((it, i) => [it.id, ITEM_COLOURS[i % ITEM_COLOURS.length]])), [items]);
   const geos = useMemo(
     () =>
@@ -96,9 +114,10 @@ function Rect({ x, y, w, d, colour, dashed = false, lift = 0.05 }: { x: number; 
   return <Line points={pts} color={colour} lineWidth={1.5} dashed={dashed} dashSize={4} gapSize={3} />;
 }
 
-export function Jig3D({ layout, laser, printer, items, floorThickness, pocketDepth, showItems, view }: Props) {
+export function Jig3D({ layout, laser, printer, items, build, gridShift, showItems, view }: Props) {
   const size = Math.max(laser.bedWidth, laser.bedDepth);
   const m = laser.margin;
+  const ox = layout.offsetX, oy = layout.offsetY;
   const printable = { w: printer.plateWidth - 2 * printer.margin, d: printer.plateDepth - 2 * printer.margin };
   return (
     <Canvas shadows camera={{ fov: 40, near: 1, far: 5000, position: [size * 0.55, size * 0.9, size * 1.05] }}>
@@ -119,11 +138,12 @@ export function Jig3D({ layout, laser, printer, items, floorThickness, pocketDep
         <gridHelper args={[size, size / 10, '#3b4452', '#323a46']} position={[laser.bedWidth / 2, 0.02, laser.bedDepth / 2]} />
         <Rect x={0} y={0} w={laser.bedWidth} d={laser.bedDepth} colour="#58a6ff" />
         <Rect x={m} y={m} w={laser.bedWidth - 2 * m} d={laser.bedDepth - 2 * m} colour="#58a6ff" dashed />
+        <BedHoles laser={laser} shift={gridShift} />
         {/* Printer limit, anchored at the jig corner */}
-        <Rect x={m} y={m} w={printable.w} d={printable.d} colour="#7ee787" dashed lift={0.1} />
-        <group position={[m, 0, m]}>
-          <JigMesh layout={layout} floorThickness={floorThickness} pocketDepth={pocketDepth} />
-          {showItems && <Items layout={layout} items={items} floorThickness={floorThickness} />}
+        <Rect x={ox} y={oy} w={printable.w} d={printable.d} colour="#7ee787" dashed lift={0.1} />
+        <group position={[ox, 0, oy]}>
+          <JigMesh layout={layout} build={build} />
+          {showItems && <Items layout={layout} items={items} floorThickness={build.floorThickness} />}
         </group>
       </group>
     </Canvas>

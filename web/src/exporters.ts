@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import type { JigItem, Layout, LaserProfile, Placement } from './types';
-import { buildJigGeometry, buildTestRing } from './geometry';
+import { buildJigGeometry, buildTestRing, type JigBuildOptions } from './geometry';
 
 export function download(name: string, data: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -37,13 +37,12 @@ function stlFrom(geometries: THREE.BufferGeometry[]): DataView {
   return new STLExporter().parse(group, { binary: true }) as DataView;
 }
 
-export function jigStl(layout: Layout, floorThickness: number, pocketDepth: number): DataView {
-  const { floor, walls } = buildJigGeometry(layout, floorThickness, pocketDepth);
-  return stlFrom(walls ? [floor, walls] : [floor]);
+export function jigStl(layout: Layout, options: JigBuildOptions): DataView {
+  return stlFrom(buildJigGeometry(layout, options));
 }
 
-export function exportJigStl(layout: Layout, floorThickness: number, pocketDepth: number, name: string) {
-  const data = jigStl(layout, floorThickness, pocketDepth);
+export function exportJigStl(layout: Layout, options: JigBuildOptions, name: string) {
+  const data = jigStl(layout, options);
   download(`${safeName(name)}.stl`, data.buffer as ArrayBuffer, 'model/stl');
 }
 
@@ -68,12 +67,11 @@ function itemOutlineSvg(p: Placement, ox: number, oy: number): string {
 }
 
 /**
- * A work-area sized SVG in millimetres. The jig sits in the top-left corner of
- * the work area, inset by the laser's margin, so this lines up when the jig is
- * pushed into the same corner on the bed.
+ * A work-area sized SVG in millimetres, with the jig where the app placed it
+ * on the bed (screwed down, or pushed into the top-left corner at the margin).
  */
 export function placementSvg(layout: Layout, laser: LaserProfile, items: JigItem[]): string {
-  const ox = laser.margin, oy = laser.margin;
+  const ox = layout.offsetX, oy = layout.offsetY;
   const names = new Map(items.map((i) => [i.id, i.name]));
   const outlines = layout.placements.map((p) => itemOutlineSvg(p, ox, oy)).join('\n    ');
   const crosses = layout.placements
@@ -97,6 +95,30 @@ export function placementSvg(layout: Layout, laser: LaserProfile, items: JigItem
   </g>
   <g id="centre-marks" fill="none" stroke="#ff0000" stroke-width="0.2">
     ${crosses}
+  </g>
+</svg>
+`;
+}
+
+/**
+ * The bed's screw hole grid as a work-area sized SVG. Frame or engrave it at
+ * low power on paper to check that the grid in the app matches the real holes.
+ */
+export function holeGridSvg(laser: LaserProfile, shiftX: number, shiftY: number): string {
+  const g = laser.mountGrid;
+  if (!g) return '';
+  const ox = g.originX + shiftX, oy = g.originY + shiftY;
+  const marks: string[] = [];
+  const first = (o: number) => o - Math.floor(o / g.pitch) * g.pitch;
+  for (let x = first(ox); x <= laser.bedWidth + 1e-6; x += g.pitch)
+    for (let y = first(oy); y <= laser.bedDepth + 1e-6; y += g.pitch) {
+      marks.push(`<circle cx="${fmt(x)}" cy="${fmt(y)}" r="2"/><path d="M${fmt(x - 4)} ${fmt(y)}H${fmt(x + 4)}M${fmt(x)} ${fmt(y - 4)}V${fmt(y + 4)}"/>`);
+    }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${laser.bedWidth}mm" height="${laser.bedDepth}mm" viewBox="0 0 ${laser.bedWidth} ${laser.bedDepth}">
+  <!-- Jig Creator hole grid check for ${escapeXml(laser.name)}: ${g.thread} holes on ${g.pitch} mm centres. Each cross should sit over a tapped hole. -->
+  <g id="hole-grid" fill="none" stroke="#ff0000" stroke-width="0.2">
+    ${marks.join('\n    ')}
   </g>
 </svg>
 `;

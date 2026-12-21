@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deleteProject, getProject, listProjects, loadProfiles, saveProject, type ProjectSummary } from './api';
-import { DEFAULT_PROFILES, defaultProject } from './defaults';
-import { download, exportJigStl, exportTestRingStl, placementSvg, safeName } from './exporters';
+import { DEFAULT_PROFILES, defaultProject, upgradeProject } from './defaults';
+import { download, exportJigStl, exportTestRingStl, holeGridSvg, placementSvg, safeName } from './exporters';
+import type { JigBuildOptions } from './geometry';
 import { ITEM_COLOURS, Jig3D, type ViewMode } from './Jig3D';
 import { computeLayout, itemClearance, maxQuantity, pocketSize } from './layout';
-import { ItemsPanel, SettingsPanel } from './Panel';
+import { ItemsPanel, MountPanel, SettingsPanel } from './Panel';
 import type { JigItem, JigProject, JigSettings, Placement, Profiles } from './types';
 
 const STORAGE_KEY = 'jig-creator:current';
@@ -14,7 +15,7 @@ function loadLocal(): { id: string | null; project: JigProject } {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.project?.version === 1) return parsed;
+      if (parsed?.project?.version === 1) return { id: parsed.id ?? null, project: upgradeProject(parsed.project) };
     }
   } catch {
     /* ignore broken local state */
@@ -51,6 +52,18 @@ export default function App() {
   const laser = profiles.lasers.find((l) => l.id === settings.laserId) ?? profiles.lasers[0];
   const printer = profiles.printers.find((p) => p.id === settings.printerId) ?? profiles.printers[0];
   const filament = profiles.filaments.find((f) => f.id === settings.filamentId) ?? profiles.filaments[0];
+
+  const build: JigBuildOptions = useMemo(
+    () => ({
+      floorThickness: settings.floorThickness,
+      pocketDepth: settings.pocketDepth,
+      screwHoleDiameter: settings.screwHoleDiameter,
+      screwHeadDiameter: settings.screwHeadDiameter,
+      seatThickness: settings.seatThickness,
+    }),
+    [settings.floorThickness, settings.pocketDepth, settings.screwHoleDiameter, settings.screwHeadDiameter, settings.seatThickness],
+  );
+  const gridShift = useMemo<[number, number]>(() => [settings.gridShiftX, settings.gridShiftY], [settings.gridShiftX, settings.gridShiftY]);
 
   const updateSettings = (patch: Partial<JigSettings>) => setProject((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
   const updateItem = (id: string, patch: Partial<JigItem>) =>
@@ -107,7 +120,7 @@ export default function App() {
 
   const openProject = async (id: string) => {
     try {
-      setProject(await getProject(id));
+      setProject(upgradeProject(await getProject(id)));
       setProjectId(id);
       setLibrary(null);
     } catch (e) {
@@ -147,6 +160,7 @@ export default function App() {
           </button>
         </div>
         <SettingsPanel settings={settings} profiles={profiles} onChange={updateSettings} />
+        {laser.mountGrid && <MountPanel settings={settings} grid={laser.mountGrid} onChange={updateSettings} />}
         <ItemsPanel
           items={project.items}
           colours={ITEM_COLOURS}
@@ -174,12 +188,20 @@ export default function App() {
             <input type="checkbox" checked={showItems} onChange={(e) => setShowItems(e.target.checked)} /> Show items
           </label>
           <div className="spacer" />
-          <button className="primary" disabled={!placed} onClick={() => exportJigStl(layout, settings.floorThickness, settings.pocketDepth, project.name)}>
+          <button className="primary" disabled={!placed} onClick={() => exportJigStl(layout, build, project.name)}>
             Export STL
           </button>
           <button disabled={!placed} onClick={() => download(`${safeName(project.name)}-placement.svg`, placementSvg(layout, laser, project.items), 'image/svg+xml')}>
             Placement SVG
           </button>
+          {laser.mountGrid && (
+            <button
+              title="Engrave or frame this on paper to check the screw hole grid lines up with your bed"
+              onClick={() => download(`${safeName(laser.name)}-hole-grid.svg`, holeGridSvg(laser, settings.gridShiftX, settings.gridShiftY), 'image/svg+xml')}
+            >
+              Hole grid SVG
+            </button>
+          )}
           <button onClick={() => download(`${safeName(project.name)}.json`, JSON.stringify(project, null, 2), 'application/json')}>Project file</button>
         </div>
 
@@ -189,8 +211,8 @@ export default function App() {
             laser={laser}
             printer={printer}
             items={project.items}
-            floorThickness={settings.floorThickness}
-            pocketDepth={settings.pocketDepth}
+            build={build}
+            gridShift={gridShift}
             showItems={showItems}
             view={view}
           />
@@ -213,6 +235,14 @@ export default function App() {
           <span>
             Layout <b>{layout.strategy}</b>
           </span>
+          <span>
+            On bed at <b>{layout.offsetX.toFixed(1)}, {layout.offsetY.toFixed(1)} mm</b>
+          </span>
+          {layout.screwLength !== null && (
+            <span>
+              Screws <b>{layout.mountHoles.length} x {laser.mountGrid?.thread ?? 'M4'} x {layout.screwLength} mm</b>
+            </span>
+          )}
           {status && <span className="status">{status}</span>}
         </footer>
         {layout.warnings.length > 0 && (

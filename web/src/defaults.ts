@@ -28,7 +28,18 @@ export function defaultProject(): JigProject {
       pocketDepth: 5,
       wall: 4,
       plateMode: 'fit',
+      mountHoles: false,
+      gridShiftX: 0,
+      gridShiftY: 0,
+      screwHoleDiameter: 4.5,
+      screwHeadDiameter: 8.5,
+      seatThickness: 3,
     },
     items: [itemFromPreset(PRESETS[0], 4)],
   };
+}
+
+/** Fills in settings added in later versions so older saved jigs still open. */
+export function upgradeProject(p: JigProject): JigProject {
+  return { ...p, settings: { ...defaultProject().settings, ...p.settings } };
 }

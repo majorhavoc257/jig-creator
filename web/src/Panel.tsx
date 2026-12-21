@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { PRESETS, itemFromPreset } from './defaults';
-import type { FilamentProfile, ItemShape, JigItem, JigSettings, Profiles } from './types';
+import type { FilamentProfile, ItemShape, JigItem, JigSettings, MountGrid, Profiles } from './types';
 
 export function Slider({
   label,
@@ -104,6 +104,28 @@ export function SettingsPanel({
           Full size
         </button>
       </div>
+    </Section>
+  );
+}
+
+export function MountPanel({ settings, grid, onChange }: { settings: JigSettings; grid: MountGrid; onChange: (patch: Partial<JigSettings>) => void }) {
+  const half = grid.pitch / 2;
+  return (
+    <Section title="Screw down">
+      <label className="check">
+        <input type="checkbox" checked={settings.mountHoles} onChange={(e) => onChange({ mountHoles: e.target.checked })} />
+        Add {grid.thread} screw holes ({grid.pitch} mm grid)
+      </label>
+      {settings.mountHoles && (
+        <>
+          <Slider label="Head" value={settings.screwHeadDiameter} min={5} max={14} step={0.1} onChange={(v) => onChange({ screwHeadDiameter: v })} />
+          <Slider label="Shank hole" value={settings.screwHoleDiameter} min={2} max={8} step={0.1} onChange={(v) => onChange({ screwHoleDiameter: v })} />
+          <Slider label="Under head" value={settings.seatThickness} min={1} max={8} step={0.2} onChange={(v) => onChange({ seatThickness: v })} />
+          <Slider label="Grid shift X" value={settings.gridShiftX} min={-half} max={half} step={0.1} onChange={(v) => onChange({ gridShiftX: v })} />
+          <Slider label="Grid shift Y" value={settings.gridShiftY} min={-half} max={half} step={0.1} onChange={(v) => onChange({ gridShiftY: v })} />
+          {grid.notes && <p className="muted small-text">{grid.notes}</p>}
+        </>
+      )}
     </Section>
   );
 }

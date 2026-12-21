@@ -104,3 +104,5 @@ select, input[type='number'], input[type='text'], .item-name, .project-name {
   .app { grid-template-columns: 1fr; grid-template-rows: auto 60vh; height: auto; }
   .viewport { height: 75vh; }
 }
+.small-text { font-size: 12px; margin: 0; }
+.section .check { color: var(--text); }
